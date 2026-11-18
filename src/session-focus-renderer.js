@@ -26,10 +26,16 @@ function paint(){
   const number=document.createElement('span');number.className='number';number.textContent=String(index+1);
   const content=document.createElement('span');content.className='drill-content';
   const preview=focusCue(d||{detail});
-  if(preview.context){const context=document.createElement('span');context.className='cue-context';context.textContent=preview.context;content.append(context);}
-  const evidence=document.createElement('span');evidence.className='evidence';evidence.textContent=evidenceLabels[d?.evidence]||'Testing';content.append(evidence);
-  const title=document.createElement('span');title.className='cue-title';title.textContent=detail?preview.title:'Add a practice cue';content.append(title);
+  const title=document.createElement('span');title.className='cue-title';title.textContent=detail?preview.title:'Add a practice cue';title.title=title.textContent;content.append(title);
   const copy=document.createElement('span');copy.className='copy'+(!detail?' empty':'');copy.textContent=detail?preview.cue:'Edit to add your reminder';content.append(copy);
+  const tags=document.createElement('span');tags.className='tags';
+  for(const field of ['position','street','pot']){
+   if(!d?.[field])continue;
+   const tag=document.createElement('span');tag.className='tag';tag.dataset.fieldKind=field;
+   tag.textContent=d[field];tag.title=d[field];tags.append(tag);
+  }
+  if(tags.childElementCount)content.prepend(tags);
+  const evidence=document.createElement('span');evidence.className='evidence';evidence.textContent=evidenceLabels[d?.evidence]||'Testing';content.append(evidence);
   button.append(number,content);button.addEventListener('click',()=>{if(selected().includes(index))void save({active:index});});
   if(libraryMode){
    const row=document.createElement('div');row.className='library-row'+(d?.state==='parked'?' parked':'');

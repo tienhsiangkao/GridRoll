@@ -53,18 +53,30 @@ test('five tables reflow onto a 200% laptop display using the reported minimum s
 });
 test('all transitions 4→6→5→8→9→12→4 and reverse match a fresh current-count layout',()=>{
  for(const sequence of [[4,6,5,8,9,12,4],[12,9,8,5,6,4]]){
-  const r=rig(sequence[0]);let now=100;
+  const r=rig(sequence[0]);let now=100,previous=sequence[0];
   for(const n of sequence.slice(1)){
    const before=r.model.moves.length;r.setCount(n);r.scan(now);r.scan(now+1500);
-   assert.equal(r.model.moves.length,before,'no move while count pending');
+   if(!(previous>=4&&previous<n&&n<=6))assert.equal(r.model.moves.length,before,'no move while count pending');
    r.scan(now+3000);assert.equal(r.session.reservations.length,n);assert.equal(r.plan.tableRects.length,n);
    assert.deepEqual(r.plan,calculatePokerWorkspace(work,n,{automaticPolicy:true}));
    const sorted=r.session.reservations;for(const owner of sorted)assert.deepEqual(r.model.tables.find(w=>w.id===owner.id).physicalBounds(),owner.target);
    for(const [id,role]of [[101,'challenge'],[102,'notes'],[103,'replay']]){const win=r.model.fixtures.find(w=>w.id===id),target=fitPokerUtilitySlot(r.plan.slots[role],r.model.workspaceAdapter.inspect(win),1);assert.ok(Object.keys(target).every(k=>Math.abs(win.physicalBounds()[k]-target[k])<=2));}
    const settled=r.model.moves.length;r.scan(now+3300);r.scan(now+3600);assert.equal(r.model.moves.length,settled);
-   now+=4000;
+   now+=4000;previous=n;
   }
  }
+});
+test('four to five to six takes over immediately and reuses the same first five slots',()=>{
+ const r=rig(4);
+ r.setCount(5);r.scan(100);
+ const five=structuredClone(r.plan.tableRects);
+ assert.equal(five.length,5);
+ assert.deepEqual(r.plan.grid,{rows:2,columns:3});
+ const before=r.model.moves.length;
+ r.setCount(6);r.scan(800);
+ assert.equal(r.plan.tableRects.length,6);
+ assert.deepEqual(r.plan.tableRects.slice(0,5),five);
+ assert.deepEqual(r.model.moves.slice(before).filter(move=>move.id<=6).map(move=>move.id),[6]);
 });
 test('every ordered pair of counts 1–12 converges independently of its starting count',()=>{
  for(let from=1;from<=12;from++)for(let to=1;to<=12;to++){
@@ -157,16 +169,17 @@ test('150% nine to twelve and back uses a minimum-sized clock-shelf fallback',()
  assert.equal(r.plan.tableRects.length,9);assert.equal(r.plan.toolsLimited,undefined);assert.ok(r.plan.slots.replay);
 });
 
-test('display scale transition repairs one late GG resize, then leaves manual movement alone',()=>{
+test('display scale transition repairs late resizes within its recovery interval',()=>{
  const r=rig(6);let now=0;r.manager.now=()=>now;
  r.model.setScale(1.5);r.scan(100);
  const target={...r.session.reservations[0].target},w=r.model.tables.find(w=>w.id===r.session.reservations[0].id);
  w.setPhysicalBounds({...target,x:12,y:100});now=1000;r.scan(1100);assert.equal(w.physicalBounds().y,100);
  now=1600;r.scan(1700);assert.deepEqual(w.physicalBounds(),target);
- w.setPhysicalBounds({...target,x:12,y:100});const moves=r.model.moves.length;now=5000;r.scan(5100);
- assert.equal(r.model.moves.length,moves,'follow-up repair is bounded to once');
+ w.setPhysicalBounds({...target,x:12,y:100});now=4000;r.scan(4100);
+ assert.deepEqual(w.physicalBounds(),target,'a second late resize is recovered');
+ w.setPhysicalBounds({...target,x:12,y:100});const moves=r.model.moves.length;now=7000;r.scan(7100);
+ assert.equal(r.model.moves.length,moves,'recovery expires after six seconds');
 });
-
 test('100% return settles tables once and never interrupts a drag',()=>{
  const r=rig(6);let now=0,drag=false;r.manager.now=()=>now;r.manager.isDragging=()=>drag;
  r.model.setScale(1.5);r.scan(100);now=1600;r.scan(1700);
@@ -174,6 +187,19 @@ test('100% return settles tables once and never interrupts a drag',()=>{
  const owner=r.session.reservations[0],w=r.model.tables.find(w=>w.id===owner.id),target={...owner.target};
  w.setPhysicalBounds({...target,y:150});now=3600;r.scan(3700);assert.deepEqual(w.physicalBounds(),target);
  r.model.setScale(1.5);now=4000;r.scan(4100);w.setPhysicalBounds({...target,y:150});
- const before=r.model.moves.length;drag=true;now=5600;r.scan(5700);drag=false;now=6000;r.scan(6100);
- assert.equal(r.model.moves.length,before,'a user drag cancels the follow-up');
+ const before=r.model.moves.length;drag=true;now=5600;r.scan(5700);
+ assert.equal(r.model.moves.length,before,'recovery waits for the drag to finish');
+ drag=false;now=6200;r.scan(6300);
+ assert.deepEqual(w.physicalBounds(),r.session.reservations.find(x=>x.id===w.id).target);
+});
+test('table-count transition recovers a client resize after the new grid is applied',()=>{
+ const r=rig(4);let now=0;r.manager.now=()=>now;
+ r.setCount(6);r.scan(100);
+ const owner=r.session.reservations[0],table=r.model.tables.find(w=>w.id===owner.id);
+ const target={...owner.target};
+ table.setPhysicalBounds({...target,x:100,y:100});
+ now=1000;r.scan(1100);assert.equal(table.physicalBounds().y,100);
+ now=1600;r.scan(1700);assert.deepEqual(table.physicalBounds(),target);
+ const moves=r.model.moves.length;now=2200;r.scan(2300);
+ assert.equal(r.model.moves.length,moves,'settled windows generate no writes');
 });

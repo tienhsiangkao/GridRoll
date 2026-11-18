@@ -98,10 +98,10 @@ async function testAttachment() {
   if (overlays().some((w) => w.isVisible())) throw new Error('Hidden native table created a visible overlay');
   table.showInactive();
   await waitUntil(() => overlays().some((w) => w.isVisible()), 'Visible table did not get its overlay');
-  const original = overlays().find((w) => w.getTitle() === 'Poker RNG').getBounds();
+  const original = overlays().find((w) => w.getTitle() === 'ShotaTakagi').getBounds();
   table.setPosition(200, 100);
-  await waitUntil(() => overlays().some((w) => w.getTitle() === 'Poker RNG' && Math.abs(w.getBounds().x - original.x - 100) <= 3), 'Overlay failed to follow table movement');
-  const number = () => overlays().find((w) => w.getTitle() === 'Poker RNG');
+  await waitUntil(() => overlays().some((w) => w.getTitle() === 'ShotaTakagi' && Math.abs(w.getBounds().x - original.x - 100) <= 3), 'Overlay failed to follow table movement');
+  const number = () => overlays().find((w) => w.getTitle() === 'ShotaTakagi');
   const small = number().getBounds();
   table.setSize(1200, 850);
   await waitUntil(() => number() && number().getBounds().width > small.width && number().getBounds().height > small.height,
@@ -120,7 +120,7 @@ async function testAttachment() {
     const clock = () => overlays().find((w) => w.getTitle() === 'Clock');
     await waitUntil(() => clock() && clock().getBounds().width === expected.clock.width && clock().getBounds().height === expected.clock.height,
       'Clock overlay failed to resize consistently with the table');
-    const stakes = () => overlays().find((w) => w.getTitle() === 'Poker Stakes');
+    const stakes = () => overlays().find((w) => w.getTitle() === 'ShotaTakagi Stakes');
     await waitUntil(() => stakes() && stakes().getBounds().width === expected.stakes.width && stakes().getBounds().height === expected.stakes.height,
       'Buy-in overlay failed to resize consistently with the table');
     await waitUntil(async () => (await stakes().webContents.executeJavaScript("Number.parseFloat(getComputedStyle(document.body).fontSize)")) === expected.stakes.fontSize,
@@ -152,8 +152,8 @@ async function testAttachment() {
     }
   }
   originalLog('PASS: RNG stays beside the hero hand; larger clock and buy-in text fit at 800, 1490 and 1900 table widths');
-  const badgeWindow = () => overlays().find(w => w.getTitle() === 'Poker Stakes');
-  const frameWindow = () => overlays().find(w => w.getTitle() === 'Poker Stake Frame');
+  const badgeWindow = () => overlays().find(w => w.getTitle() === 'ShotaTakagi Stakes');
+  const frameWindow = () => overlays().find(w => w.getTitle() === 'ShotaTakagi Frame');
   await waitUntil(async () => frameWindow()?.isVisible() && (await frameWindow().webContents.executeJavaScript("document.getElementById('frame').dataset.rectCount")) === '4', 'Visible table did not receive its complete stake frame');
   const user32 = require(path.join(appRoot,'node_modules','koffi')).load(path.join(process.env.SystemRoot,'System32','user32.dll'));
   const extendedStyle = user32.func('intptr_t __stdcall GetWindowLongPtrW(uintptr_t hwnd, int index)');
@@ -242,7 +242,7 @@ async function testAttachment() {
       setTimeout(() => callback({}),600);
     } else callback({});
   });
-  const numberOverlays = () => BrowserWindow.getAllWindows().filter((bw) => bw.getTitle() === 'Poker RNG');
+  const numberOverlays = () => BrowserWindow.getAllWindows().filter((bw) => bw.getTitle() === 'ShotaTakagi');
   for (let i = 0; i < 4; i++) {
     const bw = new BrowserWindow({ x: work.x + (i % 2) * (width + 10), y: work.y + Math.floor(i / 2) * (height + 10), width, height, show: false });
     await bw.loadURL('data:text/html,<title>Rush %26 Cash - $0.10 / $0.25</title>Four table attachment test');
@@ -252,9 +252,9 @@ async function testAttachment() {
     await waitUntil(() => numberOverlays().filter((w) => w.isVisible()).length === i + 1, `After opening table ${i + 1}, a table overlay disappeared`);
   }
   if (numberOverlays().filter((w) => w.isVisible()).length !== 4) throw new Error('Four visible tables must have four visible number overlays');
-  await waitUntil(() => BrowserWindow.getAllWindows().filter(w=>w.getTitle()==='Poker Stake Frame'&&w.isVisible()).length===4,'Four tables did not retain four stake frames');
+  await waitUntil(() => BrowserWindow.getAllWindows().filter(w=>w.getTitle()==='ShotaTakagi Frame'&&w.isVisible()).length===4,'Four tables did not retain four stake frames');
   await waitUntil(async () => {
-    const frames=BrowserWindow.getAllWindows().filter(w=>w.getTitle()==='Poker Stake Frame');
+    const frames=BrowserWindow.getAllWindows().filter(w=>w.getTitle()==='ShotaTakagi Frame');
     const painted=await Promise.all(frames.map(w=>w.webContents.executeJavaScript(`(() => {
       const c=document.getElementById('frame');if(!c)return false;
       const ctx=c.getContext('2d'),r=devicePixelRatio;
@@ -278,13 +278,13 @@ async function testAttachment() {
   currentMenu.find(item=>item.label==='Settings...').click();
   let settingsWindow;
   await waitUntil(()=>{
-    settingsWindow=BrowserWindow.getAllWindows().find(w=>w.getTitle()==='Poker RNG Settings');
+    settingsWindow=BrowserWindow.getAllWindows().find(w=>w.getTitle()==='ShotaTakagi Settings');
     return settingsWindow && !settingsWindow.webContents.isLoading();
   },'Could not open settings for live comfort integration test');
   settingsWindow.hide();
   const originalTableBounds=tables.map(w=>w.getBounds());
   await settingsWindow.webContents.executeJavaScript("window.appSettings.update({appearance:{frameThickness:2,frameOpacity:.4,rngScale:1.2,rngGap:.02},comfort:{clockMode:'shared'}})");
-  const sharedClock=()=>BrowserWindow.getAllWindows().find(w=>w.getTitle()==='Poker Session Clock');
+  const sharedClock=()=>BrowserWindow.getAllWindows().find(w=>w.getTitle()==='ShotaTakagi Clock');
   await waitUntil(()=>sharedClock()?.isVisible(),'Shared clock did not appear');
   if(BrowserWindow.getAllWindows().some(w=>w.getTitle()==='Clock'))throw new Error('Shared mode retained per-table clocks');
   await waitUntil(()=>frameReport()?.frames.every(f=>f.drawn?.sampledAlpha>=100&&f.drawn?.sampledAlpha<=104),'Live opacity did not repaint every frame');
@@ -345,7 +345,7 @@ async function testAutomaticLayout() {
   const sorted=[tables[1],tables[2],tables[3],tables[0]];
   await waitUntil(()=>sorted.every((w,i)=>boundsApproximatelyEqual(w.getBounds(),targets[i],3)),'Startup did not automatically sort four tables by stake into left-first slots').catch(error=>{originalLog(JSON.stringify({expected:targets,actual:sorted.map(w=>w.getBounds()),workspace:frameReport()?.workspace}));throw error;});
   if(tables.some(w=>Math.abs(w.getBounds().width/w.getBounds().height-1.4)>.015))throw new Error('GG tables were stretched instead of fitted proportionally');
-  const shared=()=>BrowserWindow.getAllWindows().filter(w=>w.getTitle()==='Poker Session Clock');
+  const shared=()=>BrowserWindow.getAllWindows().filter(w=>w.getTitle()==='ShotaTakagi Clock');
   await waitUntil(()=>shared().length===1&&shared()[0].isVisible(),'Default shared clock was not visible');
   if(BrowserWindow.getAllWindows().some(w=>w.getTitle()==='Clock'))throw new Error('Default shared mode left per-table clocks');
   tables[0].setTitle('Rush & Cash - $5 / $10');
@@ -375,7 +375,7 @@ async function testAutomaticLayout() {
   await waitUntil(()=>boundsApproximatelyEqual(manualClock.getBounds(),originalClockBounds,1),'Shared workspace clock did not magnetize back after being dragged');
   currentMenu.find(item=>item.label==='Settings...').click();
   let workspaceSettings;
-  await waitUntil(()=>{workspaceSettings=BrowserWindow.getAllWindows().find(w=>w.getTitle()==='Poker RNG Settings');return workspaceSettings&&!workspaceSettings.webContents.isLoading();},'Could not open workspace settings');
+  await waitUntil(()=>{workspaceSettings=BrowserWindow.getAllWindows().find(w=>w.getTitle()==='ShotaTakagi Settings');return workspaceSettings&&!workspaceSettings.webContents.isLoading();},'Could not open workspace settings');
   workspaceSettings.hide();
   await workspaceSettings.webContents.executeJavaScript('window.appSettings.update({workspaceEnabled:false})');
   await waitUntil(()=>shared()[0]&&shared()[0]!==manualClock&&!shared()[0].webContents.isLoading(),'Disabling workspace did not restore the free clock');

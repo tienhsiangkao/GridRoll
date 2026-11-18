@@ -1054,7 +1054,7 @@ function createStakesOverlay(win, tableBounds) {
     <html>
     <head>
       <meta charset="UTF-8">
-      <title>Poker Stakes</title>
+      <title>ShotaTakagi Stakes</title>
       <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         ${overlayPanelCss}
@@ -2076,14 +2076,14 @@ function resetSessionTimer() {
 }
 
 const AUTO_START_REGISTRY_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const AUTO_START_REGISTRY_VALUE = "PokerRNG";
+const AUTO_START_REGISTRY_VALUE = "ShotaTakagi";
 
 function resolveAutoStartExecutablePath() {
   const candidates = [
     process.env.PORTABLE_EXECUTABLE_FILE,
     settings?.autoStartExecutablePath,
     !app.isPackaged
-      ? path.join(app.getAppPath(), "dist", `PokerRNG-${app.getVersion()}-portable.exe`)
+      ? path.join(app.getAppPath(), "dist", `ShotaTakagi-${app.getVersion()}.exe`)
       : null,
     process.execPath
   ];
@@ -2144,6 +2144,10 @@ function setAutoStart(enabled) {
     ],
     { windowsHide: true, stdio: "ignore" }
   );
+  try {
+    execFileSync("reg.exe", ["DELETE", AUTO_START_REGISTRY_KEY, "/v", "PokerRNG", "/f"],
+      { windowsHide: true, stdio: "ignore" });
+  } catch {}
   if (settings.autoStartExecutablePath !== executablePath) {
     settings.autoStartExecutablePath = executablePath;
     persistSettingsSnapshot(settings, "Start with Windows executable path");
@@ -2794,7 +2798,7 @@ function createTray() {
     return;
   }
   
-  tray.setToolTip("Poker RNG Overlays");
+  tray.setToolTip("ShotaTakagi Overlays");
   tray.setContextMenu(buildMenu());
   
   // Add click handler for better responsiveness
@@ -2901,7 +2905,7 @@ if (!singleInstanceLock) {
 
   app.whenReady().then(() => {
     console.log("[app] whenReady()");
-    if(!isolatedRun)app.setAppUserModelId("PokerRNG");
+    if(!isolatedRun)app.setAppUserModelId("ShotaTakagi");
 
     // Handle IPC messages
     ipcMain.on('stake-frame-drawn',(event,state) => {

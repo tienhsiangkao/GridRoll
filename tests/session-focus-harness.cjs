@@ -3,7 +3,7 @@
 const fs=require('fs'),os=require('os'),path=require('path'),{pathToFileURL}=require('url');
 const {app,BrowserWindow,ipcMain}=require('electron');
 const root=path.resolve(process.argv[2]||path.join(__dirname,'..'));
-app.disableHardwareAcceleration();app.setName('Poker RNG session-focus check');
+app.disableHardwareAcceleration();app.setName('ShotaTakagi session-focus check');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'poker-focus-ui-'));app.setPath('userData',profile);
 app.whenReady().then(async()=>{
  let panel;
@@ -71,6 +71,12 @@ app.whenReady().then(async()=>{
   if(!(await js('(()=>{const e=document.querySelectorAll("textarea")[6].getBoundingClientRect(),v=document.getElementById("lines").getBoundingClientRect();return e.top>=v.top-1&&e.bottom<=v.bottom+1;})()')))throw Error('Last drill is not reachable through panel scrolling');
   await js('document.getElementById("edit").click();document.getElementById("library").click()');
   await until(()=>js('document.querySelectorAll(".line").length===3'),'Three playing cards');
+  if(!(await js(`(()=>{
+   const card=document.querySelector('.playing .drill-content');
+   const [tags,action,instruction]=card.children;
+   return action.classList.contains('cue-title')&&instruction.classList.contains('copy')&&
+    [...tags.children].map(tag=>tag.dataset.fieldKind).join(',')==='position,street,pot';
+  })()`)))throw Error('Modular tags, action and instruction are out of order');
   for(const [width,height]of [[280,340],[324,400],[640,592]]){
    win.setBounds({x:0,y:0,width,height});await sleep(50);
    if(!(await js('(()=>{const list=document.getElementById("lines"),cards=[...list.querySelectorAll(".line")];return list.classList.contains("playing")&&list.scrollHeight<=list.clientHeight+1&&cards.every(c=>c.clientHeight>=list.clientHeight/3-12)&&cards.every(c=>{const r=c.getBoundingClientRect(),content=c.querySelector(".drill-content").getBoundingClientRect();return content.top>=r.top&&content.bottom<=r.bottom;});})()')))throw Error('Three cards do not share available room at '+width+'x'+height);

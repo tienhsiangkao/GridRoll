@@ -299,13 +299,15 @@ export class TableLayoutManager {
     const displayChanged=!initialApply&&JSON.stringify(JSON.parse(signature).display)!==JSON.stringify(JSON.parse(this.lastSignature).display);
     const now=this.now();
     if(this.displayRepair?.signature!==signature)this.displayRepair=null;
-    if(config.autoArrange&&(displayChanged||initialApply))this.displayRepair={signature,due:now+1500,expires:now+6000};
+    if(config.autoArrange&&(displayChanged||topologyChanged||targetsChanged||workAreaChanged||returningFromEmpty||initialApply)){
+      this.displayRepair={signature,due:now+1500,expires:now+6000};
+    }
     if(this.displayRepair&&now>=this.displayRepair.due){
       if(now>this.displayRepair.expires)this.displayRepair=null;
-      else if(this.isDragging())this.displayRepair=null;
+      else if(this.isDragging())this.displayRepair.due=now+500;
       else {
-        this.displayRepair=null;
-        if(this.active&&config.autoArrange&&this.hasDrift(windows))return this.apply(windows,this.appliedConfig,'display-settled');
+        this.displayRepair.due=now+500;
+        if(this.active&&config.autoArrange&&this.hasDrift(windows))return this.apply(windows,this.appliedConfig,'layout-recovery');
       }
     }
     const automaticStart=config.autoArrange && !this.active && this.lastFailedSignature!==signature;

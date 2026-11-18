@@ -114,12 +114,11 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
     }
     // Use the extra free width beside tall table grids, rather than keeping
     // utilities in a narrow arbitrary rail and leaving the rest unassigned.
-    const stackH=n.height+gap+k.height+gap+c.height;
-    if(u.width>=r.width+gap+c.width&&u.height>=Math.max(stackH,r.height)){
-      const leftWidth=u.width-r.width-gap;
-      return {notes:centered(u.x,u.y,leftWidth,n),clock:centered(u.x,u.y+n.height+gap,leftWidth,k),
-        challenge:centered(u.x,u.y+n.height+gap+k.height+gap,leftWidth,c),
-        replay:{x:u.x+u.width-r.width,y:u.y,width:r.width,height:r.height}};
+    const sideWidth=Math.max(c.width,k.width);
+    if(u.width>=r.width+gap+sideWidth&&u.height>=Math.max(n.height+gap+r.height,c.height+gap+k.height)){
+      const sideX=u.x+u.width-sideWidth;
+      return {notes:{x:u.x,y:u.y,...n},replay:{x:u.x,y:u.y+n.height+gap,...r},
+        challenge:centered(sideX,u.y,sideWidth,c),clock:centered(sideX,u.y+c.height+gap,sideWidth,k)};
     }
     const topH=Math.max(n.height,k.height+gap+c.height),replayY=u.y+topH+gap;
     if(u.width<Math.max(r.width,c.width+gap+n.width)||u.height<topH+gap+r.height)return null;
@@ -131,7 +130,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
   // A bottom dock is useful on wide/short displays. It reserves exactly the
   // same tools and wins only when it allows larger tables than a right dock.
   const bottomSlots=(u,compactReplay=false)=>{
-    const roles=automaticPolicy?['notes','replay','clock','challenge']:['challenge','notes','clock','replay'];
+    const roles=automaticPolicy?['notes','replay','challenge','clock']:['challenge','notes','clock','replay'];
     const shelfHeight=Math.max(...roles.filter(role=>!compactReplay||role!=='replay').map(role=>size[role].height));
     if(u.width<roles.reduce((sum,role)=>sum+size[role].width,0)+gap*3||u.height<shelfHeight)return null;
     const packedWidth=roles.reduce((sum,role)=>sum+size[role].width,0)+gap*3;
@@ -232,7 +231,10 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
   if(automaticPolicy&&selected.dock==='bottom'&&!toolsLimited&&replayCount===1){
     // A wide shelf can hold the owned panels in the user's priority order,
     // instead of relegating player notes behind the bankroll window.
-    const row={notes:size.notes,replay:size.replay,focus:{width:640,height:592},clock:{width:520,height:308},challenge:size.challenge};
+    const focusSize={width:640,height:592};
+    const widthWithoutClock=focusSize.width+size.notes.width+size.replay.width+size.challenge.width+gap*4;
+    const clock=work.width-widthWithoutClock>=520?{width:520,height:308}:size.clock;
+    const row={focus:focusSize,notes:size.notes,replay:size.replay,challenge:size.challenge,clock};
     const width=Object.values(row).reduce((sum,r)=>sum+r.width,0)+gap*4;
     const y=Math.min(...Object.values(selected.slots).map(r=>r.y));
     if(width<=work.width&&y+Math.max(row.notes.height,row.challenge.height,row.focus.height,row.clock.height)<=work.y+work.height){

@@ -5,10 +5,10 @@ const work={x:0,y:0,width:3840,height:2112};
 test('right dock puts player notes next to the tables instead of bankroll',()=>{
  for(const n of [1,4,9,12]){const p=calculatePokerWorkspace(work,n,{automaticPolicy:true});assert.ok(p.slots.notes.x<p.slots.challenge.x,String(n));assert.ok(p.slots.notes.y<=p.slots.replay.y);}
 });
-test('bottom shelf follows notes, replay, focus, clock, bankroll order without smaller tables',()=>{
+test('bottom shelf puts focus left, notes and replay together, and clock after bankroll',()=>{
  for(const n of [5,6]){
   const p=calculatePokerWorkspace(work,n,{automaticPolicy:true});const owned=ownedPanelLayout(work,{tables:p.tableRects,slots:p.slots,preferred:p.ownedPanels});
-  const row=[p.slots.notes,p.slots.replay,owned.focus,owned.clock,p.slots.challenge];
+  const row=[owned.focus,p.slots.notes,p.slots.replay,p.slots.challenge,owned.clock];
   for(let i=1;i<row.length;i++)assert.ok(row[i-1].x+row[i-1].width<=row[i].x,String(n));
   if(n===6)assert.deepEqual([p.tableRects[0].width,p.tableRects[0].height],[1052,752]);
  }

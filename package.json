@@ -1,5 +1,5 @@
 {
-  "name": "poker-rng-overlays",
+  "name": "shotatakagi",
   "version": "1.2.0",
   "description": "Per-table RNG overlays for poker (Windows)",
   "author": "You",
@@ -24,7 +24,7 @@
   },
   "build": {
     "appId": "com.yourname.pokerrng",
-    "productName": "Poker RNG",
+    "productName": "ShotaTakagi",
     "directories": {
       "output": "release-1.2.0"
     },
@@ -74,7 +74,7 @@
       "requestedExecutionLevel": "asInvoker"
     },
     "portable": {
-      "artifactName": "PokerRNG-${version}-Timer.exe",
+      "artifactName": "ShotaTakagi-${version}.exe",
       "requestExecutionLevel": "user"
     }
   },

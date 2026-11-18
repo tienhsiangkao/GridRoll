@@ -14,7 +14,10 @@ function failed(error){
  finally{electron.app.exit(1);}
 }
 try{
- const production=electron.app.getPath('userData');
+ // Keep existing preferences across the product rename.
+ const production=path.join(electron.app.getPath('appData'),'poker-rng-overlays');
+ electron.app.setPath('userData',production);
+ electron.app.setName('ShotaTakagi');
  const liveConfig=parseLiveTestLaunch(process.argv,production);
  config=liveConfig||parseSimulationLaunch(process.argv,production);
  if(config){
@@ -25,7 +28,7 @@ try{
   app.commandLine.appendSwitch('disable-gpu-compositing');
   app.setPath('userData',config.directory);
   const sessionPath=path.join(config.directory,'session');fs.mkdirSync(sessionPath);app.setPath('sessionData',sessionPath);
-  app.setName(liveConfig?'Poker RNG Live Test':'Poker RNG Simulation');
+  app.setName(liveConfig?'ShotaTakagi Live Test':'ShotaTakagi Simulation');
   let runtime;
   if(liveConfig){
    const {createLiveTestRuntime}=await import('./src/live-test-runtime.js');

@@ -102,7 +102,7 @@
     const shared=new URLSearchParams(location.search).get('shared')==='1';
     document.body.classList.toggle('shared',shared);
     document.body.classList.toggle('workspace',new URLSearchParams(location.search).get('workspace')==='1');
-    if(shared)document.title='Poker Session Clock';
+    if(shared)document.title='ShotaTakagi Clock';
     function showStatus(status={}) {
       const session=document.getElementById('session-status');
       session.hidden=!shared;session.textContent=`Session ${status.session||'00:00:00'} · ${status.breakActive?'Break':status.breakReady?'Ready':status.paused?'Paused':'Playing'}`;

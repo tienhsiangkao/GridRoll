@@ -21,7 +21,7 @@ test('five and six use the same compact three-column/two-row geometry and shelf'
  assert.deepEqual(five.grid,{columns:3,rows:2});assert.deepEqual(six.grid,five.grid);
  assert.deepEqual(five.tableRects,six.tableRects.slice(0,5));assert.deepEqual(five.slots,six.slots);
  assert.deepEqual(six.tableRects[0],{x:342,y:0,width:1052,height:752});
- assert.deepEqual(six.slots.clock,{x:2427,y:1512,width:520,height:308});
+ assert.deepEqual(six.slots.clock,{x:2859,y:1512,width:520,height:308});
 });
 test('partial layouts keep the positions and utility shelf of their full preset',()=>{
  for(const [capacity,columns,rows,first] of [[4,2,2,1],[6,3,2,5],[9,3,3,7],[12,4,3,10]]){

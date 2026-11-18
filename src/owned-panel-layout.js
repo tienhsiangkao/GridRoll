@@ -26,10 +26,12 @@ export function ownedPanelLayout(work,{tables=[],slots={},actual=[],scaleFactor=
  if(!valid(work)||!Number.isFinite(scaleFactor)||scaleFactor<=0||!blocks.every(valid)||(slots.clock&&!valid(slots.clock))||(fixedClock&&!valid(fixedClock)))return none;
  const gap=Math.ceil(8*scaleFactor),free=regions(work,blocks,gap);
  const anchor=fixedClock||slots.clock||{x:work.x+work.width/2,y:work.y+work.height/2};
- const place=(region,width,height)=>({x:clamp(Math.round(anchor.x),Math.ceil(region.x),Math.floor(region.x+region.width-width)),
+ const place=(region,width,height,x=anchor.x)=>({x:clamp(Math.round(x),Math.ceil(region.x),Math.floor(region.x+region.width-width)),
   y:clamp(Math.round(anchor.y),Math.ceil(region.y),Math.floor(region.y+region.height-height)),width,height});
  const distance=r=>(r.x-anchor.x)**2+(r.y-anchor.y)**2;
- const singles=(areas,sizes)=>sizes.flatMap(([w,h])=>areas.filter(r=>r.width>=w&&r.height>=h).map(r=>place(r,w,h)));
+ const singles=(areas,sizes,x=anchor.x)=>sizes.flatMap(([w,h])=>areas.filter(r=>r.width>=w&&r.height>=h).map(r=>place(r,w,h,x)));
+ const leftFocus=areas=>singles(areas,focusSizes,work.x).sort((a,b)=>
+  b.width*b.height-a.width*a.height||a.x-b.x||distance(a)-distance(b))[0]||null;
  if(preferred&&!fixedClock){
   const focus=focusEnabled?preferred.focus:null,clock=clockEnabled?preferred.clock:null;
   const chosen=[focus,clock].filter(Boolean);
@@ -37,9 +39,9 @@ export function ownedPanelLayout(work,{tables=[],slots={},actual=[],scaleFactor=
   if(complete&&chosen.every(r=>valid(r)&&free.some(area=>inside(r,area)))&&
     (!focus||!clock||!hit({...focus,x:focus.x-gap,y:focus.y-gap,width:focus.width+2*gap,height:focus.height+2*gap},clock)))return {focus,clock};
  }
- if(!clockEnabled)return {clock:null,focus:focusEnabled?singles(free,focusSizes).sort((a,b)=>b.width*b.height-a.width*a.height||distance(a)-distance(b))[0]||null:null};
+ if(!clockEnabled)return {clock:null,focus:focusEnabled?leftFocus(free):null};
  if(fixedClock){
-  const focus=focusEnabled?singles(regions(work,[...blocks,fixedClock],gap),focusSizes).sort((a,b)=>b.width*b.height-a.width*a.height||distance(a)-distance(b))[0]||null:null;
+  const focus=focusEnabled?leftFocus(regions(work,[...blocks,fixedClock],gap)):null;
   return {clock:{...fixedClock},focus};
  }
  const pairs=[];
@@ -58,10 +60,11 @@ export function ownedPanelLayout(work,{tables=[],slots={},actual=[],scaleFactor=
  // choices, reserving its actual footprint before placing the notebook.
  const alternatives=[...pairs];
  for(const clock of singles(free,clockSizes)){
-  const focus=focusEnabled?singles(regions(work,[...blocks,clock],gap),focusSizes).sort((a,b)=>b.width*b.height-a.width*a.height||distance(a)-distance(b))[0]||null:null;
+  const focus=focusEnabled?leftFocus(regions(work,[...blocks,clock],gap)):null;
   alternatives.push({clock,focus,score:(focus?focus.width*focus.height:0)+clock.width*clock.height});
  }
- alternatives.sort((a,b)=>Number(!!b.focus)-Number(!!a.focus)||b.score-a.score||distance(a.clock)-distance(b.clock));
+ const focusOnLeft=r=>r.focus&&r.focus.x+r.focus.width<=work.x+work.width/2?1:0;
+ alternatives.sort((a,b)=>Number(!!b.focus)-Number(!!a.focus)||b.score-a.score||focusOnLeft(b)-focusOnLeft(a)||distance(a.clock)-distance(b.clock));
  if(alternatives.length)return {clock:alternatives[0].clock,focus:alternatives[0].focus};
  return none;
 }

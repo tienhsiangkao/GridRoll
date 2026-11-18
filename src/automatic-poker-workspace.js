@@ -88,8 +88,13 @@ export class AutomaticPokerWorkspace {
   // keep a dead GG session alive. They return to their ordinary routing.
   if(allDestroyed&&!gg.length)blocked=!Number.isFinite(now);
   const topology=records=>JSON.stringify([...records.keys()].sort());
+  // Five and six share the same slots. Take over this expansion promptly so
+  // GG's interim five-table arrangement does not linger during the debounce.
+  const fillsSixPreset=this.#owners.size>=4&&this.#owners.size<desired.size&&desired.size<=6&&
+    [...this.#owners.keys()].every(identity=>desired.has(identity));
   if(blocked||(!desired.size&&!allDestroyed)||!Number.isFinite(now))this.#pending=null;
   else if(topology(desired)===topology(this.#owners))this.#pending=null;
+  else if(fillsSixPreset){this.#owners=new Map(desired);this.#pending=null;}
   else{
    const proposal=topology(desired);
    if(!this.#pending||this.#pending.key!==proposal||now<this.#pending.last||now-this.#pending.last>5000)this.#pending={key:proposal,since:now,last:now};
