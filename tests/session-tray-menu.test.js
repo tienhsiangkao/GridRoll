@@ -47,11 +47,14 @@ test('actual main tray template uses unified handlers and contains no independen
   Menu:{buildFromTemplate:x=>x},overlays:new Map(),comfortSession:{status:()=>state},
   buildSessionTrayItems,setPlayingState:v=>calls.push(['play',v]),applyBreakAction:v=>calls.push(['break',v]),
   resetSessionTimer:()=>calls.push(['reset']),comfortSessionActive:false,scanTimer:null,overlaysManuallyHidden:false,
-  currentAutoRollInterval:3,quietMode:true,showOnlyActiveTables:false});
+  currentAutoRollInterval:3,quietMode:true,showOnlyActiveTables:false,isMac:false});
  vm.runInContext(source.slice(source.indexOf('function buildMenu()'),source.indexOf('\nfunction createTray()')),context);
  const items=context.buildMenu();items.find(x=>x.label==='Start playing').click();items.find(x=>x.label==='Start 10 min break').click();items.find(x=>x.label==='Reset session timer').click();
  assert.deepEqual(calls,[['play',true],['break','start-break'],['reset']]);
  state.playing=true;state.paused=false;
  assert.equal(context.buildMenu()[1].label,'Playing time: 00:12:34 · Paused');
+ assert.ok(context.buildMenu().some(x=>x.label==='Enable Start with Windows'));
+ context.isMac=true;
+ assert.ok(context.buildMenu().some(x=>x.label==='Open at Login'),'macOS names the login item');
  assert.doesNotMatch(source,/pomodoroTimer|pomodoroIsRunning|startPomodoro|resetPomodoro|Start Work \(25m\)|Start Break \(5m\)/);
 });

@@ -2770,7 +2770,8 @@ function buildMenu() {
     { label: quietMode ? "Enable verbose logging" : "Enable quiet mode", click: () => {
       applySettingsPatch({ quietMode: !quietMode });
     } },
-    { label: (settings.autoStartEnabled ? "Disable Start with Windows" : "Enable Start with Windows"), click: () => {
+    { label: isMac ? (settings.autoStartEnabled ? "Don't Open at Login" : "Open at Login") :
+      (settings.autoStartEnabled ? "Disable Start with Windows" : "Enable Start with Windows"), click: () => {
       applySettingsPatch({ autoStartEnabled: !settings.autoStartEnabled });
     } },
     { type: "separator" },

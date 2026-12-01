@@ -149,6 +149,9 @@ another step hits this, move that `package.json` out of the way for the build.
 
 - Line endings are LF everywhere (`.gitattributes`).
 - Build output (`release-*/`, `dist/`) and `node_modules/` are not committed.
-- Settings live in `%APPDATA%\poker-rng-overlays\` on Windows and
-  `~/Library/Application Support/poker-rng-overlays/` on macOS. The folder name
-  is kept for compatibility; don't rename it without a migration.
+- Settings live in `%APPDATA%\poker-rng-overlays\` on Windows (the folder name
+  is kept for compatibility; don't rename it without a migration) and in
+  `~/Library/Application Support/GridRoll/` on macOS. On the Mac the prototype
+  (Poker RNG) still uses `poker-rng-overlays`, so GridRoll copies its
+  `settings.json` in once on first start and never writes to that folder
+  (`src/user-data.js`).

@@ -21,7 +21,11 @@ All notable changes to GridRoll are listed here. The format follows
   keep the size you give them and are moved into the layout. Windows behaviour
   is unchanged: tables are still resized to fit.
 - The settings switch reads "Open at login" on macOS (a login item) and
-  "Start with Windows" on Windows.
+  "Start with Windows" on Windows; the tray menu item follows the same wording.
+- macOS keeps settings in `~/Library/Application Support/GridRoll`, separate
+  from Poker RNG's `poker-rng-overlays` folder. On first start the prototype's
+  `settings.json` is copied in once; the prototype's own file is never
+  modified. Windows keeps using `poker-rng-overlays` as before.
 
 ### Fixed
 - Unit tests that hard-coded `C:/...` paths now build absolute paths for the

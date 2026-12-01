@@ -5,6 +5,7 @@ import {parseSimulationLaunch} from './src/simulation-options.js';
 import {parseLiveTestLaunch} from './src/live-test-options.js';
 import {claimSimulationDirectory,publishSimulationReport} from './src/simulation-profile.js';
 import {scheduleSimulation} from './src/simulation-schedule.js';
+import {productionUserData} from './src/user-data.js';
 const require=createRequire(import.meta.url),electron=require('electron');
 let config,claimed;
 function failed(error){
@@ -14,8 +15,9 @@ function failed(error){
  finally{electron.app.exit(1);}
 }
 try{
- // Keep existing preferences across the product rename.
- const production=path.join(electron.app.getPath('appData'),'poker-rng-overlays');
+ // Windows keeps the prototype's folder across the product rename; macOS uses
+ // its own folder and imports the prototype's settings once (src/user-data.js).
+ const production=productionUserData({appData:electron.app.getPath('appData'),log:console.log});
  electron.app.setPath('userData',production);
  electron.app.setName('GridRoll');
  const liveConfig=parseLiveTestLaunch(process.argv,production);

@@ -65,7 +65,9 @@ from earlier versions so upgrades keep your preferences).
    GridRoll. Accessibility is what lets it read table titles and move tables.
 
 Open at login can be turned on in Settings. Settings are stored in
-`~/Library/Application Support/poker-rng-overlays/`.
+`~/Library/Application Support/GridRoll/`. On first start GridRoll copies in
+the settings of Poker RNG (the prototype), if present, and leaves Poker RNG's
+own settings alone.
 
 ## Platform support
 
