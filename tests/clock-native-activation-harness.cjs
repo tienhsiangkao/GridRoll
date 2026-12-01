@@ -2,7 +2,7 @@
 const fs=require('fs'),path=require('path'),vm=require('vm');
 const {app,BrowserWindow,ipcMain}=require('electron'),koffi=require('koffi');
 const root=path.resolve(process.argv[2]||path.join(__dirname,'..'));
-app.disableHardwareAcceleration();app.setName('ShotaTakagi own-clock input check');
+app.disableHardwareAcceleration();app.setName('GridRoll own-clock input check');
 const profile=fs.mkdtempSync(path.join(require('os').tmpdir(),'pokerrng-clock-native-'));
 app.setPath('userData',profile);
 ipcMain.handle('clock:get',()=>({controlsEnabled:true,playing:false,session:'00:00:00'}));

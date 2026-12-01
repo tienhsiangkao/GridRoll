@@ -1,0 +1,58 @@
+# Changelog
+
+All notable changes to GridRoll are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [1.3.0] - 2026-12-01
+
+### Changed
+- Renamed the app from ShotaTakagi to **GridRoll**: window titles, tray,
+  settings window and the portable executable (`GridRoll-<version>.exe`).
+- Start with Windows now writes a `GridRoll` entry and removes the old
+  `ShotaTakagi` and `PokerRNG` entries. Settings are kept.
+- Build output goes to `release-<version>/`.
+
+### Fixed
+- A table whose title briefly shows no blinds keeps its stake slot instead of
+  swapping places with other tables and back.
+- With Lock layout on, a table you are dragging is restored after you release
+  the mouse, not snapped back mid-drag.
+
+### Removed
+- Unused RNG code left over from turn detection (a throttle that never applied,
+  unused trigger options, an auto-roll "off" path the timer can't reach). RNG
+  behaviour is unchanged.
+
+### Development
+- `npm start` and `npm test` work on Windows and macOS. On macOS, the
+  main-process harnesses that need real Win32 windows are skipped.
+- Line endings are normalised to LF for every checkout (`.gitattributes`).
+- The full test suite passes again. Harness checks were brought up to date with
+  the count-independent automatic layout planner, the stake-coloured buy-in
+  badge and the renamed "Start playing" tray item. Two timing flakes were fixed
+  (a fixed sleep in the session clock check, and a race on the number overlay's
+  title).
+- Added README, DEVELOPMENT guide and this changelog.
+
+## [1.2.0] - 2026-11-18
+
+### Added
+- Adaptive automatic layouts for 1–12 tables with docked slots for notes,
+  replay and Bankroll Challenge windows.
+- Shared session clock with a 50/10 break cycle, session focus panel and a
+  "Start playing" focus mode.
+- Stake badges and coloured table frames.
+
+### Changed
+- Renamed the app from PokerRNG to ShotaTakagi.
+- Improved layout recovery after display changes.
+
+## [1.0.0] - 2025-12-04
+
+### Added
+- Per-table RNG overlays, a modular overlay manager and a settings window.
+
+[1.3.0]: https://github.com/tienhsiangkao/GridRoll/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/tienhsiangkao/GridRoll/compare/v1.0.0...v1.2.0
+[1.0.0]: https://github.com/tienhsiangkao/GridRoll/releases/tag/v1.0.0

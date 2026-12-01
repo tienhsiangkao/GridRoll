@@ -840,17 +840,14 @@ function handleRngOverlayMove(id, sourceBw = null) {
   scheduleOverlayAnchorRefresh(id);
 }
 
-async function triggerRollForTable(tableId, reason, options = {}) {
+// Every request comes from the overlay itself (click, interval or initial
+// paint), so each one is honoured: no throttle, and repeats are allowed.
+async function triggerRollForTable(tableId, reason) {
   if (!["overlay-initial", "overlay-manual", "overlay-interval"].includes(reason)) return false;
   if (overlaysManuallyHidden) return false;
   const entry = overlays.get(tableId);
   if (!entry) return false;
 
-  const now = Date.now();
-  if (options.forceRepeat !== true && now - (entry.lastRollAt || 0) < 750) {
-    return false;
-  }
-  
   const bw = entry.bw;
   if (!bw || bw.isDestroyed?.()) return false;
   const wc = bw.webContents;
@@ -858,15 +855,14 @@ async function triggerRollForTable(tableId, reason, options = {}) {
 
   if (wc.isLoading?.()) {
     if (!entry.pendingRoll) {
-      entry.pendingRoll = { reason, options };
+      entry.pendingRoll = { reason };
       wc.once("did-finish-load", () => {
         const pending = entry.pendingRoll;
         entry.pendingRoll = null;
-        triggerRollForTable(
-          tableId,
-          pending?.reason || "post-load",
-          pending?.options || {}
-        ).catch((err) => console.error("[autoroll] Deferred roll failed:", err.message));
+        // Cleared means a roll was already delivered after the load finished.
+        if (!pending) return;
+        triggerRollForTable(tableId, pending.reason)
+          .catch((err) => console.error("[autoroll] Deferred roll failed:", err.message));
       });
     }
     return false;
@@ -876,7 +872,6 @@ async function triggerRollForTable(tableId, reason, options = {}) {
     const roll = createRngRoll(entry, randomInt);
     wc.send("roll-now", roll);
     entry.pendingRoll = null;
-    entry.lastRollAt = Date.now();
     const title = entry.lastTitle || `table ${tableId}`;
     logVerbose(`[autoroll] Triggered roll for "${title}" (${reason})`);
     return true;
@@ -973,7 +968,6 @@ function createOverlayFor(win) {
     lastBounds: r, 
     lastTableBounds: { ...tbl },
     lastTitle: title, 
-    lastRollAt: 0, 
     lastRngValue: null,
     pendingRoll: null,
     tableWin: win, // Store reference to native window for event tracking
@@ -1054,7 +1048,7 @@ function createStakesOverlay(win, tableBounds) {
     <html>
     <head>
       <meta charset="UTF-8">
-      <title>ShotaTakagi Stakes</title>
+      <title>GridRoll Stakes</title>
       <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         ${overlayPanelCss}
@@ -2076,14 +2070,26 @@ function resetSessionTimer() {
 }
 
 const AUTO_START_REGISTRY_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const AUTO_START_REGISTRY_VALUE = "ShotaTakagi";
+const AUTO_START_REGISTRY_VALUE = "GridRoll";
+// Earlier product names. Their Run entries point at old executables, so they
+// are removed whenever Start with Windows is written or turned off.
+const LEGACY_AUTO_START_REGISTRY_VALUES = ["PokerRNG", "ShotaTakagi"];
+
+function deleteLegacyAutoStartValues() {
+  for (const value of LEGACY_AUTO_START_REGISTRY_VALUES) {
+    try {
+      execFileSync("reg.exe", ["DELETE", AUTO_START_REGISTRY_KEY, "/v", value, "/f"],
+        { windowsHide: true, stdio: "ignore" });
+    } catch {}
+  }
+}
 
 function resolveAutoStartExecutablePath() {
   const candidates = [
     process.env.PORTABLE_EXECUTABLE_FILE,
     settings?.autoStartExecutablePath,
     !app.isPackaged
-      ? path.join(app.getAppPath(), "dist", `ShotaTakagi-${app.getVersion()}.exe`)
+      ? path.join(app.getAppPath(), "dist", `GridRoll-${app.getVersion()}.exe`)
       : null,
     process.execPath
   ];
@@ -2124,6 +2130,7 @@ function setAutoStart(enabled) {
         { windowsHide: true, stdio: "ignore" }
       );
     } catch {}
+    deleteLegacyAutoStartValues();
     return;
   }
 
@@ -2144,10 +2151,7 @@ function setAutoStart(enabled) {
     ],
     { windowsHide: true, stdio: "ignore" }
   );
-  try {
-    execFileSync("reg.exe", ["DELETE", AUTO_START_REGISTRY_KEY, "/v", "PokerRNG", "/f"],
-      { windowsHide: true, stdio: "ignore" });
-  } catch {}
+  deleteLegacyAutoStartValues();
   if (settings.autoStartExecutablePath !== executablePath) {
     settings.autoStartExecutablePath = executablePath;
     persistSettingsSnapshot(settings, "Start with Windows executable path");
@@ -2168,14 +2172,13 @@ function isAutoStartEnabled() {
 }
 
 function setAutoRollInterval(seconds) {
+  // Timer-only edition: the interval is always on, clamped to 1..60 seconds.
   currentAutoRollInterval = timerSeconds(seconds);
-  
-  // Update settings
-  settings.autoRollMs = currentAutoRollInterval > 0 ? currentAutoRollInterval * 1000 : 0;
+  const payloadMs = currentAutoRollInterval * 1000;
+  settings.autoRollMs = payloadMs;
   persistSettingsSnapshot(settings, "auto-roll interval");
-  
+
   // Broadcast new interval to all overlays
-  const payloadMs = currentAutoRollInterval > 0 ? currentAutoRollInterval * 1000 : 0;
   for (const [id, { bw }] of overlays) {
     try {
       bw.webContents.send("set-auto-roll-interval", payloadMs);
@@ -2184,11 +2187,7 @@ function setAutoRollInterval(seconds) {
     }
   }
   
-  if (currentAutoRollInterval > 0) {
-    console.log(`[settings] Auto-roll interval set to ${currentAutoRollInterval} seconds`);
-  } else {
-    console.log("[settings] Auto-roll interval reset to default");
-  }
+  console.log(`[settings] Auto-roll interval set to ${currentAutoRollInterval} seconds`);
   // Update tray menu if it exists
   if (tray) {
     try {
@@ -2798,7 +2797,7 @@ function createTray() {
     return;
   }
   
-  tray.setToolTip("ShotaTakagi Overlays");
+  tray.setToolTip("GridRoll Overlays");
   tray.setContextMenu(buildMenu());
   
   // Add click handler for better responsiveness
@@ -2905,7 +2904,7 @@ if (!singleInstanceLock) {
 
   app.whenReady().then(() => {
     console.log("[app] whenReady()");
-    if(!isolatedRun)app.setAppUserModelId("ShotaTakagi");
+    if(!isolatedRun)app.setAppUserModelId("GridRoll");
 
     // Handle IPC messages
     ipcMain.on('stake-frame-drawn',(event,state) => {
@@ -2934,11 +2933,7 @@ if (!singleInstanceLock) {
         event.sender.send("roll-now", { value: entry.lastRngValue, rollId: entry.rngRollId });
         return;
       }
-      triggerRollForTable(tableId, `overlay-${reason}`, {
-        window: entry.tableWin,
-        bypassRecognition: true,
-        forceRepeat: true
-      }).finally(() => {
+      triggerRollForTable(tableId, `overlay-${reason}`).finally(() => {
         if (reason !== "manual"||isolatedRun) return;
         setTimeout(() => {
           try { entry.tableWin?.bringToTop?.(); } catch {}

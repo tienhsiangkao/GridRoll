@@ -64,7 +64,7 @@ export function createSimulationRuntime(electron,config){
   throw new Error('Simulation ended before '+message);
  }
  function tableMoves(){return model.moves.filter(m=>model.tables.some(w=>w.id===m.id)).length;}
- function visibleFrames(){return [...owned.values()].filter(r=>!r.win.isDestroyed()&&r.win.getTitle()==='ShotaTakagi Frame'&&r.win.isVisible()).length;}
+ function visibleFrames(){return [...owned.values()].filter(r=>!r.win.isDestroyed()&&r.win.getTitle()==='GridRoll Frame'&&r.win.isVisible()).length;}
  function geometryCheck(plan,count=6){
   check(plan?.tableRects?.length===count,'Expected '+count+' table slots');
   const slots=new Set(plan.tableRects.map(r=>JSON.stringify(r)));check(slots.size===count,'Duplicate table slots');
@@ -76,7 +76,7 @@ export function createSimulationRuntime(electron,config){
  }
  async function rendererChecks(count=6){
   const windows=[...owned.values()].map(r=>r.win).filter(w=>!w.isDestroyed());
-  const numbers=windows.filter(w=>w.getTitle()==='ShotaTakagi'&&w.isVisible());
+  const numbers=windows.filter(w=>w.getTitle()==='GridRoll'&&w.isVisible());
   check(numbers.length===count,'Expected '+count+' logically visible RNG renderers');
   const values=[];
   for(const win of numbers){
@@ -87,7 +87,7 @@ export function createSimulationRuntime(electron,config){
    },'authoritative RNG renderer commit');
    check(metrics.fits,'RNG text is clipped by its card');values.push(metrics);
   }
-  const clock=windows.find(w=>w.getTitle()==='ShotaTakagi Clock'&&w.isVisible());check(clock,'Shared clock missing');
+  const clock=windows.find(w=>w.getTitle()==='GridRoll Clock'&&w.isVisible());check(clock,'Shared clock missing');
   const clockMetrics=await clock.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.clock,.clock-utc')).map(el=>{const r=el.getBoundingClientRect();return {text:el.textContent,centered:getComputedStyle(el).textAlign==='center',fits:r.width>0&&r.height>0&&el.scrollWidth<=el.clientWidth+1&&r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1};})`);
   check(clockMetrics.length===2&&clockMetrics.every(r=>r.centered&&r.fits&&/\d{2}:\d{2}:\d{2}/.test(r.text)),'Clock rows empty, clipped or not centered');
   return {rng:values,clock:clockMetrics};
@@ -108,7 +108,7 @@ export function createSimulationRuntime(electron,config){
     const original=model.tables.map(w=>w.physicalBounds());
     geometryCheck(d.workspace);
     await delay(500);stages.push({name:'startup-and-renderers',passed:true,metrics:await rendererChecks(),tableBounds:original});
-    const focus=await until(()=>[...owned.values()].map(r=>r.win).find(w=>!w.isDestroyed()&&w.getTitle()==='ShotaTakagi Focus'&&w.isVisible()),'session focus panel in spare space');
+    const focus=await until(()=>[...owned.values()].map(r=>r.win).find(w=>!w.isDestroyed()&&w.getTitle()==='GridRoll Focus'&&w.isVisible()),'session focus panel in spare space');
     const focusWrites=model.moves.length;
     await focus.webContents.executeJavaScript('document.getElementById("library").click()');
     await focus.webContents.executeJavaScript('document.getElementById("edit").click()');
@@ -122,7 +122,7 @@ export function createSimulationRuntime(electron,config){
     await until(async()=>await focus.webContents.executeJavaScript('window.sessionFocus.get().then(s=>s.active===2)'),'focus highlight saved');
     check(model.moves.length===focusWrites,'Editing focus notes moved a table or native utility');
     stages.push({name:'session-focus-notebook',passed:true,prompts:5,highlight:true,nativeWrites:0});
-    const clock=[...owned.values()].map(r=>r.win).find(w=>!w.isDestroyed()&&w.getTitle()==='ShotaTakagi Clock');
+    const clock=[...owned.values()].map(r=>r.win).find(w=>!w.isDestroyed()&&w.getTitle()==='GridRoll Clock');
     const control=await clock.webContents.executeJavaScript(`(()=>{const b=document.getElementById('toggle-playing'),r=b.getBoundingClientRect();return {enabled:!b.disabled,region:getComputedStyle(b).webkitAppRegion,hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b};})()`);
     check(control.enabled&&control.region==='no-drag'&&control.hit,'Normal Start Play control is not an enabled button hit target');
     await clock.webContents.executeJavaScript("document.getElementById('toggle-playing').click()");
@@ -202,7 +202,7 @@ export function createSimulationRuntime(electron,config){
     model.tables[4].visible=true;model.tables[5].visible=true;
     d=await until(()=>{
      const f=diagnostics();
-     const numbers=[...owned.values()].filter(r=>!r.win.isDestroyed()&&r.win.getTitle()==='ShotaTakagi'&&r.win.isVisible()).length;
+     const numbers=[...owned.values()].filter(r=>!r.win.isDestroyed()&&r.win.getTitle()==='GridRoll'&&r.win.isVisible()).length;
      return f?.workspace?.layout==='automatic-count-grid'&&f.workspace.tableRects.length===6&&visibleFrames()===6&&numbers===6?f:null;
     },'return from four to six with all number overlays');
     geometryCheck(d.workspace);await rendererChecks();
@@ -215,7 +215,7 @@ export function createSimulationRuntime(electron,config){
     for(const count of [5,8,9,12,4,6]){
      model.tables.forEach((w,i)=>{w.visible=i<count;});
      d=await until(()=>{
-      const f=diagnostics(),numbers=[...owned.values()].filter(r=>!r.win.isDestroyed()&&r.win.getTitle()==='ShotaTakagi'&&r.win.isVisible()).length;
+      const f=diagnostics(),numbers=[...owned.values()].filter(r=>!r.win.isDestroyed()&&r.win.getTitle()==='GridRoll'&&r.win.isVisible()).length;
       return f?.workspace?.tableRects?.length===count&&visibleFrames()===count&&numbers===count?f:null;
      },'automatic transition to '+count+' tables');
      geometryCheck(d.workspace,count);await rendererChecks(count);

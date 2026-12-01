@@ -128,7 +128,7 @@ export function createLiveTestRuntime(electron,config,spec){
   const deadline=performance.now()+4000;
   while(!finished){
    const windows=electron.BrowserWindow.getAllWindows().filter(w=>!w.isDestroyed());
-   const numbers=windows.filter(w=>w.getTitle()==='ShotaTakagi'&&w.isVisible()),metrics=[],seen=new Set();
+   const numbers=windows.filter(w=>w.getTitle()==='GridRoll'&&w.isVisible()),metrics=[],seen=new Set();
    let valid=numbers.length===6;
    for(const win of numbers){
     const remaining=deadline-performance.now();if(remaining<=0)throw Error('Own renderer verification deadline exceeded');
@@ -139,7 +139,7 @@ export function createLiveTestRuntime(electron,config,spec){
     if(!/^\d{2}$/.test(m.digits)||m.rolling||!m.fits||!target||seen.has(commit.tableId)||commit.value!==Number(m.digits)||!inside)valid=false;
     if(commit)seen.add(commit.tableId);metrics.push({...m,tableId:commit?.tableId,bounds});
    }
-   valid=valid&&seen.size===6&&windows.some(w=>w.getTitle()==='ShotaTakagi Clock'&&w.isVisible()&&same(w.getBounds(),electron.screen.screenToDipRect(null,initialPlan.slots.clock)));
+   valid=valid&&seen.size===6&&windows.some(w=>w.getTitle()==='GridRoll Clock'&&w.isVisible()&&same(w.getBounds(),electron.screen.screenToDipRect(null,initialPlan.slots.clock)));
    if(valid){event('own-renderers-checked',{stage,numbers:metrics,sharedClockVisible:true});return;}
    if(performance.now()>=deadline)throw Error('Own RNG renderers did not settle at the six distinct table positions');
    await new Promise(resolve=>setTimeout(resolve,80));

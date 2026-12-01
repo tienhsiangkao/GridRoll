@@ -70,7 +70,9 @@ console.error = (...args) => { errors.push(args.map(String).join(' ')); original
 const fail = (error) => { originalError(error.stack || error); app.exit(1); };
 process.on('uncaughtException', fail);
 process.on('unhandledRejection', fail);
-setTimeout(() => fail(new Error('Main startup timed out')), 30000).unref();
+// Plain startup must finish in 30s; the layout runs open up to twelve tables
+// and wait through three-second settle windows, so they get a larger budget.
+setTimeout(() => fail(new Error('Main startup timed out')), automatic ? 180000 : lifecycle ? 90000 : 30000).unref();
 async function waitUntil(condition, message) {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
@@ -97,11 +99,13 @@ async function testAttachment() {
   await new Promise((resolve) => setTimeout(resolve, 350));
   if (overlays().some((w) => w.isVisible())) throw new Error('Hidden native table created a visible overlay');
   table.showInactive();
-  await waitUntil(() => overlays().some((w) => w.isVisible()), 'Visible table did not get its overlay');
-  const original = overlays().find((w) => w.getTitle() === 'ShotaTakagi').getBounds();
+  // Wait for the number overlay itself: the badge/clock can become visible
+  // before index.html has loaded and given the number window its title.
+  await waitUntil(() => overlays().some((w) => w.getTitle() === 'GridRoll' && w.isVisible()), 'Visible table did not get its overlay');
+  const original = overlays().find((w) => w.getTitle() === 'GridRoll').getBounds();
   table.setPosition(200, 100);
-  await waitUntil(() => overlays().some((w) => w.getTitle() === 'ShotaTakagi' && Math.abs(w.getBounds().x - original.x - 100) <= 3), 'Overlay failed to follow table movement');
-  const number = () => overlays().find((w) => w.getTitle() === 'ShotaTakagi');
+  await waitUntil(() => overlays().some((w) => w.getTitle() === 'GridRoll' && Math.abs(w.getBounds().x - original.x - 100) <= 3), 'Overlay failed to follow table movement');
+  const number = () => overlays().find((w) => w.getTitle() === 'GridRoll');
   const small = number().getBounds();
   table.setSize(1200, 850);
   await waitUntil(() => number() && number().getBounds().width > small.width && number().getBounds().height > small.height,
@@ -120,7 +124,7 @@ async function testAttachment() {
     const clock = () => overlays().find((w) => w.getTitle() === 'Clock');
     await waitUntil(() => clock() && clock().getBounds().width === expected.clock.width && clock().getBounds().height === expected.clock.height,
       'Clock overlay failed to resize consistently with the table');
-    const stakes = () => overlays().find((w) => w.getTitle() === 'ShotaTakagi Stakes');
+    const stakes = () => overlays().find((w) => w.getTitle() === 'GridRoll Stakes');
     await waitUntil(() => stakes() && stakes().getBounds().width === expected.stakes.width && stakes().getBounds().height === expected.stakes.height,
       'Buy-in overlay failed to resize consistently with the table');
     await waitUntil(async () => (await stakes().webContents.executeJavaScript("Number.parseFloat(getComputedStyle(document.body).fontSize)")) === expected.stakes.fontSize,
@@ -128,9 +132,12 @@ async function testAttachment() {
     if (!(await stakes().webContents.executeJavaScript("(() => { const b = document.querySelector('.bi').getBoundingClientRect(); return b.width <= innerWidth && b.height <= innerHeight; })()"))) {
       throw new Error('Buy-in text was clipped');
     }
-    const panelStyle = "(() => { const s = getComputedStyle(document.querySelector('.overlay-panel')); return JSON.stringify([s.backgroundColor, s.borderRadius, s.borderColor, s.boxShadow]); })()";
-    if ((await stakes().webContents.executeJavaScript(panelStyle)) !== (await number().webContents.executeJavaScript(panelStyle))) {
-      throw new Error('RNG and buy-in panel styling do not match');
+    // The buy-in badge is deliberately a stake-coloured plaque rather than a
+    // copy of the RNG card: its border must carry the stake colour.
+    const badgeBorder = "(() => { const s = getComputedStyle(document.querySelector('.stakes-panel')); return JSON.stringify([s.borderTopColor, getComputedStyle(document.body).color, s.borderTopWidth]); })()";
+    const [borderColor, stakeColor, borderWidth] = JSON.parse(await stakes().webContents.executeJavaScript(badgeBorder));
+    if (borderColor !== stakeColor || borderWidth !== '1px') {
+      throw new Error(`Buy-in badge border does not carry the stake colour (${borderColor} vs ${stakeColor}, ${borderWidth})`);
     }
     await waitUntil(async () => !(await number().webContents.executeJavaScript("document.getElementById('num').classList.contains('rolling')")), 'Animation did not settle');
     const clockFits = await clock().webContents.executeJavaScript(`Array.from(document.querySelectorAll('.clock, .clock-utc, .clock-label')).every((el) => {
@@ -152,8 +159,8 @@ async function testAttachment() {
     }
   }
   originalLog('PASS: RNG stays beside the hero hand; larger clock and buy-in text fit at 800, 1490 and 1900 table widths');
-  const badgeWindow = () => overlays().find(w => w.getTitle() === 'ShotaTakagi Stakes');
-  const frameWindow = () => overlays().find(w => w.getTitle() === 'ShotaTakagi Frame');
+  const badgeWindow = () => overlays().find(w => w.getTitle() === 'GridRoll Stakes');
+  const frameWindow = () => overlays().find(w => w.getTitle() === 'GridRoll Frame');
   await waitUntil(async () => frameWindow()?.isVisible() && (await frameWindow().webContents.executeJavaScript("document.getElementById('frame').dataset.rectCount")) === '4', 'Visible table did not receive its complete stake frame');
   const user32 = require(path.join(appRoot,'node_modules','koffi')).load(path.join(process.env.SystemRoot,'System32','user32.dll'));
   const extendedStyle = user32.func('intptr_t __stdcall GetWindowLongPtrW(uintptr_t hwnd, int index)');
@@ -242,7 +249,7 @@ async function testAttachment() {
       setTimeout(() => callback({}),600);
     } else callback({});
   });
-  const numberOverlays = () => BrowserWindow.getAllWindows().filter((bw) => bw.getTitle() === 'ShotaTakagi');
+  const numberOverlays = () => BrowserWindow.getAllWindows().filter((bw) => bw.getTitle() === 'GridRoll');
   for (let i = 0; i < 4; i++) {
     const bw = new BrowserWindow({ x: work.x + (i % 2) * (width + 10), y: work.y + Math.floor(i / 2) * (height + 10), width, height, show: false });
     await bw.loadURL('data:text/html,<title>Rush %26 Cash - $0.10 / $0.25</title>Four table attachment test');
@@ -252,9 +259,9 @@ async function testAttachment() {
     await waitUntil(() => numberOverlays().filter((w) => w.isVisible()).length === i + 1, `After opening table ${i + 1}, a table overlay disappeared`);
   }
   if (numberOverlays().filter((w) => w.isVisible()).length !== 4) throw new Error('Four visible tables must have four visible number overlays');
-  await waitUntil(() => BrowserWindow.getAllWindows().filter(w=>w.getTitle()==='ShotaTakagi Frame'&&w.isVisible()).length===4,'Four tables did not retain four stake frames');
+  await waitUntil(() => BrowserWindow.getAllWindows().filter(w=>w.getTitle()==='GridRoll Frame'&&w.isVisible()).length===4,'Four tables did not retain four stake frames');
   await waitUntil(async () => {
-    const frames=BrowserWindow.getAllWindows().filter(w=>w.getTitle()==='ShotaTakagi Frame');
+    const frames=BrowserWindow.getAllWindows().filter(w=>w.getTitle()==='GridRoll Frame');
     const painted=await Promise.all(frames.map(w=>w.webContents.executeJavaScript(`(() => {
       const c=document.getElementById('frame');if(!c)return false;
       const ctx=c.getContext('2d'),r=devicePixelRatio;
@@ -278,13 +285,13 @@ async function testAttachment() {
   currentMenu.find(item=>item.label==='Settings...').click();
   let settingsWindow;
   await waitUntil(()=>{
-    settingsWindow=BrowserWindow.getAllWindows().find(w=>w.getTitle()==='ShotaTakagi Settings');
+    settingsWindow=BrowserWindow.getAllWindows().find(w=>w.getTitle()==='GridRoll Settings');
     return settingsWindow && !settingsWindow.webContents.isLoading();
   },'Could not open settings for live comfort integration test');
   settingsWindow.hide();
   const originalTableBounds=tables.map(w=>w.getBounds());
   await settingsWindow.webContents.executeJavaScript("window.appSettings.update({appearance:{frameThickness:2,frameOpacity:.4,rngScale:1.2,rngGap:.02},comfort:{clockMode:'shared'}})");
-  const sharedClock=()=>BrowserWindow.getAllWindows().find(w=>w.getTitle()==='ShotaTakagi Clock');
+  const sharedClock=()=>BrowserWindow.getAllWindows().find(w=>w.getTitle()==='GridRoll Clock');
   await waitUntil(()=>sharedClock()?.isVisible(),'Shared clock did not appear');
   if(BrowserWindow.getAllWindows().some(w=>w.getTitle()==='Clock'))throw new Error('Shared mode retained per-table clocks');
   await waitUntil(()=>frameReport()?.frames.every(f=>f.drawn?.sampledAlpha>=100&&f.drawn?.sampledAlpha<=104),'Live opacity did not repaint every frame');
@@ -345,7 +352,7 @@ async function testAutomaticLayout() {
   const sorted=[tables[1],tables[2],tables[3],tables[0]];
   await waitUntil(()=>sorted.every((w,i)=>boundsApproximatelyEqual(w.getBounds(),targets[i],3)),'Startup did not automatically sort four tables by stake into left-first slots').catch(error=>{originalLog(JSON.stringify({expected:targets,actual:sorted.map(w=>w.getBounds()),workspace:frameReport()?.workspace}));throw error;});
   if(tables.some(w=>Math.abs(w.getBounds().width/w.getBounds().height-1.4)>.015))throw new Error('GG tables were stretched instead of fitted proportionally');
-  const shared=()=>BrowserWindow.getAllWindows().filter(w=>w.getTitle()==='ShotaTakagi Clock');
+  const shared=()=>BrowserWindow.getAllWindows().filter(w=>w.getTitle()==='GridRoll Clock');
   await waitUntil(()=>shared().length===1&&shared()[0].isVisible(),'Default shared clock was not visible');
   if(BrowserWindow.getAllWindows().some(w=>w.getTitle()==='Clock'))throw new Error('Default shared mode left per-table clocks');
   tables[0].setTitle('Rush & Cash - $5 / $10');
@@ -360,8 +367,14 @@ async function testAutomaticLayout() {
   await utility.loadURL('data:text/html,<title>Bankroll Challenge Information</title>Controlled utility');utility.setTitle('Bankroll Challenge Information');
   const utilityNative=new Window(Number(utility.getNativeWindowHandle().readBigUInt64LE()));utilityNative.path='C:\\test\\GGPoker.exe';
   testWindows.push(utilityNative);utility.showInactive();
-  const utilityTarget=screen.screenToDipRect(null,workspacePlan.slots.challenge);
-  await waitUntil(()=>utility.getBounds().x===utilityTarget.x,'Opened challenge utility did not receive its workspace slot');
+  // Use the plan the app is executing. The local workspacePlan above omits the
+  // automatic policy, profile gap and native table minimums, so its utility
+  // slots can legitimately differ (e.g. a side stack instead of a top row).
+  await waitUntil(()=>frameReport()?.workspace?.slots?.challenge,'App did not report a challenge slot');
+  const liveChallengeSlot=frameReport().workspace.slots.challenge;
+  const utilityTarget=screen.screenToDipRect(null,liveChallengeSlot);
+  await waitUntil(()=>utility.getBounds().x===utilityTarget.x,'Opened challenge utility did not receive its workspace slot').catch(error=>{
+    originalLog(JSON.stringify({expected:utilityTarget,actual:utility.getBounds(),liveChallengeSlot,localChallengeSlot:workspacePlan.slots.challenge}));throw error;});
   if(JSON.stringify(tables.map(w=>w.getBounds()))!==JSON.stringify(stableTables))throw new Error('Opening a utility rearranged poker tables');
   utility.setPosition(100,100);
   await waitUntil(()=>utility.getBounds().x===utilityTarget.x&&utility.getBounds().y===utilityTarget.y,'Existing utility did not magnetize back after being dragged');
@@ -375,7 +388,7 @@ async function testAutomaticLayout() {
   await waitUntil(()=>boundsApproximatelyEqual(manualClock.getBounds(),originalClockBounds,1),'Shared workspace clock did not magnetize back after being dragged');
   currentMenu.find(item=>item.label==='Settings...').click();
   let workspaceSettings;
-  await waitUntil(()=>{workspaceSettings=BrowserWindow.getAllWindows().find(w=>w.getTitle()==='ShotaTakagi Settings');return workspaceSettings&&!workspaceSettings.webContents.isLoading();},'Could not open workspace settings');
+  await waitUntil(()=>{workspaceSettings=BrowserWindow.getAllWindows().find(w=>w.getTitle()==='GridRoll Settings');return workspaceSettings&&!workspaceSettings.webContents.isLoading();},'Could not open workspace settings');
   workspaceSettings.hide();
   await workspaceSettings.webContents.executeJavaScript('window.appSettings.update({workspaceEnabled:false})');
   await waitUntil(()=>shared()[0]&&shared()[0]!==manualClock&&!shared()[0].webContents.isLoading(),'Disabling workspace did not restore the free clock');
@@ -391,14 +404,25 @@ async function testAutomaticLayout() {
     const nw=new Window(Number(w.getNativeWindowHandle().readBigUInt64LE()));nw.path='C:\\test\\GGPoker.exe';testWindows.push(nw);temporaryTables.push({w,id:nw.id});w.showInactive();
     const count=4+temporaryTables.length;
     if(workspaceFull&&[6,9,12].includes(count)){
-      const selected=calculatePokerWorkspace(automaticWork,count,{preferSixReviewLayout:true}),rects=selected.tableRects.map(r=>screen.screenToDipRect(null,r));
-      await waitUntil(()=>frameReport()?.frames.length===count&&
-        [...tables,...temporaryTables.map(t=>t.w)].every(b=>rects.some(r=>boundsApproximatelyEqual(b.getBounds(),r,3))),`${count}-table workspace did not occupy its selected slots`);
+      // Automatic mode uses the count-independent planner (docs/LAYOUT-STABILITY.md),
+      // not the legacy six-shelf preset, so check the plan the app publishes:
+      // one disjoint in-work-area slot per table, every table in its own slot.
+      let selected;
+      await waitUntil(()=>{selected=frameReport()?.workspace;return frameReport()?.frames.length===count&&selected?.mode==='full'&&selected.tableRects?.length===count;},`${count}-table workspace plan was not published`);
+      const inside=r=>r.x>=automaticWork.x&&r.y>=automaticWork.y&&r.x+r.width<=automaticWork.x+automaticWork.width&&r.y+r.height<=automaticWork.y+automaticWork.height;
+      const overlap=(a,b)=>a.x<b.x+b.width&&b.x<a.x+a.width&&a.y<b.y+b.height&&b.y<a.y+a.height;
+      if(!selected.tableRects.every(inside)||selected.tableRects.some((a,i)=>selected.tableRects.slice(i+1).some(b=>overlap(a,b))))throw new Error(`${count}-table plan has overlapping or off-screen slots`);
+      const rects=selected.tableRects.map(r=>screen.screenToDipRect(null,r));
+      const occupied=()=>new Set([...tables,...temporaryTables.map(t=>t.w)].map(b=>rects.findIndex(r=>boundsApproximatelyEqual(b.getBounds(),r,3))));
+      await waitUntil(()=>{const used=occupied();return used.size===count&&!used.has(-1);},`${count}-table workspace did not occupy its selected slots`).catch(error=>{
+        originalLog(JSON.stringify({rects,actual:[...tables,...temporaryTables.map(t=>t.w)].map(b=>b.getBounds())}));throw error;});
       const clockTarget=screen.screenToDipRect(null,selected.slots.clock);
       await waitUntil(()=>shared()[0]&&boundsApproximatelyEqual(shared()[0].getBounds(),clockTarget,1),'Clock did not follow the selected utility dock');
     }
   }
-  await waitUntil(()=>frameReport()?.frames.length===(workspaceFull?12:9)&&frameReport()?.workspace?.mode===(workspaceFull?'full':'unavailable'),'Final table-count workspace mode was not published');
+  // The automatic planner fits 9 tables (3x3) on the 2560x1600 fixture and 12 (4x3) on the full display.
+  await waitUntil(()=>frameReport()?.frames.length===(workspaceFull?12:9)&&frameReport()?.workspace?.mode==='full','Final table-count workspace mode was not published').catch(error=>{
+    originalLog(JSON.stringify({frames:frameReport()?.frames.length,mode:frameReport()?.workspace?.mode,message:frameReport()?.workspace?.message}));throw error;});
   const temporaryIds=new Set(temporaryTables.map(t=>t.id));testWindows=testWindows.filter(w=>!temporaryIds.has(w.id));temporaryTables.forEach(t=>t.w.destroy());
   await waitUntil(()=>frameReport()?.frames.length===4&&frameReport()?.workspace?.mode==='full','Four-table workspace did not return');
   await waitUntil(()=>shared()[0]&&boundsApproximatelyEqual(shared()[0].getBounds(),originalClockBounds,1),'Returning to four tables did not restore its clock dock');
@@ -416,14 +440,13 @@ async function testAutomaticLayout() {
   distractions[1].maximize();distractions[2].minimize();
   distractions[1].moveTop();
   await waitUntil(()=>!shared()[0]?.isVisible(),'Covering app did not hide the table-attached shared clock');
-  currentMenu.find(item=>item.label==='Start playing / minimize distractions').click();
+  currentMenu.find(item=>item.label==='Start playing').click();
   await waitUntil(()=>distractions[0].isMinimized()&&distractions[1].isMinimized(),'Playing did not minimize unrelated normal and maximized windows');
   if(tables.some(w=>w.isMinimized()))throw new Error('Playing minimized a protected poker table');
   const recovery=JSON.parse(fs.readFileSync(path.join(userData,'focus-windows.json'),'utf8'));
   if(recovery.entries.length!==2)throw new Error('Pre-minimized or protected windows entered the recovery journal');
-  await new Promise(resolve=>setTimeout(resolve,1200));
-  const running=await clock.webContents.executeJavaScript('window.clockComfort.get()');
-  if(!running.playing||running.paused||running.seconds<1)throw new Error('Playing did not start the active session clock');
+  // Poll rather than sleep a fixed 1.2s: under load the first counted second can land late.
+  await waitUntil(async()=>{const running=await clock.webContents.executeJavaScript('window.clockComfort.get()');return running.playing&&!running.paused&&running.seconds>=1;},'Playing did not start the active session clock');
   distractions[0].restore();distractions[0].setBounds({x:1450,y:120,width:480,height:330});
   await clock.webContents.executeJavaScript("window.clockComfort.action('start-playing')");
   await new Promise(resolve=>setTimeout(resolve,150));const reopened=distractions[0].getBounds();

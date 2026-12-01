@@ -3,7 +3,7 @@
 const fs=require('fs'),os=require('os'),path=require('path'),{pathToFileURL}=require('url');
 const {app,BrowserWindow,ipcMain}=require('electron');
 const root=path.resolve(process.argv[2]||path.join(__dirname,'..'));
-app.disableHardwareAcceleration();app.setName('ShotaTakagi session-focus check');
+app.disableHardwareAcceleration();app.setName('GridRoll session-focus check');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'poker-focus-ui-'));app.setPath('userData',profile);
 app.whenReady().then(async()=>{
  let panel;

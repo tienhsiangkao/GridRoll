@@ -10,7 +10,7 @@ const renderer = fs.readFileSync(new URL('../renderer.js', import.meta.url), 'ut
 function mainHarness() {
   let now = 10000;
   const sent = [];
-  const entry = { lastRngValue: 0, lastRollAt: 0, bw: { webContents: { send: (...args) => sent.push(args) } } };
+  const entry = { lastRngValue: 0, bw: { webContents: { send: (...args) => sent.push(args) } } };
   const context = vm.createContext({
     console: { error() {} }, Date: { now: () => now }, overlaysManuallyHidden: false,
     overlays: new Map([[1, entry]]), settings: { turnRecognition: { enabled: true } },
@@ -49,7 +49,7 @@ function rendererHarness() {
 
 test('main permits consecutive identical independent draws', async () => {
   const h = mainHarness();
-  for (let i = 0; i < 2; i++) { await h.context.triggerRollForTable(1, 'overlay-manual', { forceRepeat: true }); h.advance(); }
+  for (let i = 0; i < 2; i++) { await h.context.triggerRollForTable(1, 'overlay-manual'); h.advance(); }
   assert.deepEqual(h.sent.map(([, target]) => typeof target === 'object' ? target.value : target), [0, 0]);
 });
 
@@ -136,9 +136,15 @@ test('production window initialization preserves the renderer font after delayed
 test('timer-only main ignores focus, visibility and legacy turn triggers', async () => {
   const h = mainHarness();
   for (const reason of ['active-focus', 'overlay-shown', 'turn-scan']) {
-    assert.equal(await h.context.triggerRollForTable(1, reason, { forceRepeat: true }), false);
+    assert.equal(await h.context.triggerRollForTable(1, reason), false);
   }
   assert.equal(h.sent.length, 0);
-  assert.equal(await h.context.triggerRollForTable(1, 'overlay-interval', { forceRepeat: true }), true);
+  assert.equal(await h.context.triggerRollForTable(1, 'overlay-interval'), true);
   assert.equal(h.sent.length, 1);
+});
+
+test('main delivers every overlay request, including rapid clicks, with fresh roll ids', async () => {
+  const h = mainHarness();
+  for (let i = 0; i < 3; i++) assert.equal(await h.context.triggerRollForTable(1, 'overlay-manual'), true);
+  assert.deepEqual(h.sent.map(([, target]) => target.rollId), [1, 2, 3]);
 });

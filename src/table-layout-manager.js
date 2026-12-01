@@ -111,6 +111,7 @@ export class TableLayoutManager {
     this.originalBounds = new Map();
     this.originalIdentities = new Map();
     this.assignedBounds = new Map();
+    this.knownLevels = new Map();
     this.order = new Map();
     this.nextOrder = 1;
     this.lastSignature = "";
@@ -125,6 +126,14 @@ export class TableLayoutManager {
     this.error(`[layout] ${message}:`, error?.message || error);
   }
   movable(win){try{return this.canMove(win)===true;}catch{return false;}}
+  // A title without parseable blinds carries no stake information (loading,
+  // table transitions). Keep the window's last known level instead of treating
+  // it as the lowest stake, which would swap it with other tables and back.
+  levelOf(win){
+    const level=stakeLevel(win),identity=identityOf(win),known=this.knownLevels.get(win.id);
+    if(level>0){this.knownLevels.set(win.id,{...identity,level});return level;}
+    return known&&known.pid===identity.pid&&known.path===identity.path?known.level:0;
+  }
 
   getMonitorDescriptors() {
     return monitorDescriptors(
@@ -140,7 +149,7 @@ export class TableLayoutManager {
   layoutMonitor(profile,windows) {
     const monitor=resolveMonitor(this.getMonitorDescriptors(),profile);
     if(!monitor)return null;
-    const ordered=this.orderedWindows(windows).sort((a,b)=>stakeLevel(b)-stakeLevel(a));
+    const ordered=this.orderedWindows(windows).sort((a,b)=>this.levelOf(b)-this.levelOf(a));
     return {...monitor,displayWorkArea:monitor.workArea,workArea:this.getLayoutWorkArea(monitor),targets:this.getLayoutTargets(monitor,ordered,profile)};
   }
 
@@ -154,7 +163,7 @@ export class TableLayoutManager {
 
   migrateWindowId(previousId, nextId) {
     if (previousId === nextId) return;
-    for (const map of [this.originalBounds, this.originalIdentities, this.assignedBounds, this.order]) {
+    for (const map of [this.originalBounds, this.originalIdentities, this.assignedBounds, this.order, this.knownLevels]) {
       if (!map.has(previousId)) continue;
       const value = map.get(previousId);
       map.delete(previousId);
@@ -179,7 +188,7 @@ export class TableLayoutManager {
     return JSON.stringify({
       ids: this.orderedWindows(windows).map((win) => win.id),
       identities:this.orderedWindows(windows).map(win=>[win.id,identityOf(win)]),
-      levels:this.orderedWindows(windows).map(stakeLevel),
+      levels:this.orderedWindows(windows).map(win=>this.levelOf(win)),
       profile: {
         id: profile.id,
         monitorId: profile.monitorId,
@@ -215,7 +224,7 @@ export class TableLayoutManager {
 
     // Stable ties retain arrival order. Fill down each column so the highest
     // stakes remain grouped on the left, including Zoom and named NL tables.
-    const orderedWindows = this.orderedWindows(windows).sort((a,b)=>stakeLevel(b)-stakeLevel(a));
+    const orderedWindows = this.orderedWindows(windows).sort((a,b)=>this.levelOf(b)-this.levelOf(a));
     // GG-family tables render into a bounded aspect range. Filling arbitrary
     // desktop cells produces pillarboxing/letterboxing inside the client.
     // Use the same 7:5 table shape at every grid size; other clients retain
@@ -322,7 +331,11 @@ export class TableLayoutManager {
       return this.apply(windows, this.appliedConfig, stakesChanged?'stakes-changed':'tables-changed');
     }
     let repaired = false;
-    if (this.active && config.lockLayout) {
+    // Wait for the mouse to be released: snapping a table back while the user
+    // is still dragging it fights the OS move loop. The next scan repairs it.
+    let dragging=false;
+    try{dragging=this.isDragging()===true;}catch{}
+    if (this.active && config.lockLayout && !dragging) {
       for (const win of windows) {
         const expected = this.assignedBounds.get(win.id);
         if (!expected) continue;
@@ -406,5 +419,6 @@ export class TableLayoutManager {
         if (!nativeWindowIds.has(id)&&!(retained.has(id)&&retained.get(id)===this.originalIdentities.get(id)?.pid)) map.delete(id);
       }
     }
+    for (const id of this.knownLevels.keys()) if (!nativeWindowIds.has(id)) this.knownLevels.delete(id);
   }
 }

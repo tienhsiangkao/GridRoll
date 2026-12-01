@@ -1,13 +1,19 @@
 {
-  "name": "shotatakagi",
-  "version": "1.2.0",
-  "description": "Per-table RNG overlays for poker (Windows)",
-  "author": "You",
+  "name": "gridroll",
+  "version": "1.3.0",
+  "description": "GridRoll: per-table RNG overlays and table layout for poker (Windows)",
+  "author": "tienhsiangkao",
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tienhsiangkao/GridRoll.git"
+  },
+  "homepage": "https://github.com/tienhsiangkao/GridRoll",
   "main": "bootstrap.js",
   "type": "module",
   "scripts": {
-    "start": "set \"ELECTRON_RUN_AS_NODE=\" && electron .",
-    "test": "node --test && npm run test:renderer && npm run test:settings && npm run test:clock && npm run test:startup && npm run test:attachment && npm run test:automatic && npm run test:workspace",
+    "start": "node tools/start.mjs",
+    "test": "node tools/run-tests.mjs",
     "test:unit": "node --test",
     "test:offline": "node --test",
     "preview:workspace": "node tools/workspace-preview.mjs",
@@ -20,13 +26,14 @@
     "test:workspace": "electron tests/main-startup-harness.cjs . --workspace-layout",
     "check:deps": "npm ls --depth=0",
     "audit": "npm audit --omit=dev",
-    "dist": "electron-builder --win portable --publish=never"
+    "dist": "electron-builder --win portable --publish=never",
+    "dist:win": "electron-builder --win portable --publish=never"
   },
   "build": {
-    "appId": "com.yourname.pokerrng",
-    "productName": "ShotaTakagi",
+    "appId": "com.yourname.gridroll",
+    "productName": "GridRoll",
     "directories": {
-      "output": "release-1.2.0"
+      "output": "release-${version}"
     },
     "files": [
       "main.js",
@@ -65,7 +72,7 @@
       "assets/**"
     ],
     "asar": true,
-    "copyright": "Copyright © 2025 You",
+    "copyright": "Copyright © 2025-2026 tienhsiangkao",
     "win": {
       "target": [
         "portable"
@@ -74,7 +81,7 @@
       "requestedExecutionLevel": "asInvoker"
     },
     "portable": {
-      "artifactName": "ShotaTakagi-${version}.exe",
+      "artifactName": "GridRoll-${version}.exe",
       "requestExecutionLevel": "user"
     }
   },

@@ -17,7 +17,7 @@ try{
  // Keep existing preferences across the product rename.
  const production=path.join(electron.app.getPath('appData'),'poker-rng-overlays');
  electron.app.setPath('userData',production);
- electron.app.setName('ShotaTakagi');
+ electron.app.setName('GridRoll');
  const liveConfig=parseLiveTestLaunch(process.argv,production);
  config=liveConfig||parseSimulationLaunch(process.argv,production);
  if(config){
@@ -28,7 +28,7 @@ try{
   app.commandLine.appendSwitch('disable-gpu-compositing');
   app.setPath('userData',config.directory);
   const sessionPath=path.join(config.directory,'session');fs.mkdirSync(sessionPath);app.setPath('sessionData',sessionPath);
-  app.setName(liveConfig?'ShotaTakagi Live Test':'ShotaTakagi Simulation');
+  app.setName(liveConfig?'GridRoll Live Test':'GridRoll Simulation');
   let runtime;
   if(liveConfig){
    const {createLiveTestRuntime}=await import('./src/live-test-runtime.js');
@@ -40,6 +40,10 @@ try{
   Object.defineProperty(globalThis,Symbol.for(liveConfig?'PokerRNG.liveTest':'PokerRNG.simulation'),{value:runtime});
   scheduleSimulation({ready:()=>app.whenReady(),initialize:runtime.initialize,
     loadMain:()=>import('./main.js'),run:runtime.run,failed});
+ }else if(process.platform!=='win32'){
+  // main.js loads Win32 window APIs (user32/dwmapi via koffi) at startup.
+  console.error('[bootstrap] GridRoll runs on Windows only. On this platform use `npm test` for development (see DEVELOPMENT.md).');
+  electron.app.exit(0);
  }else await import('./main.js');
 }catch(error){
  failed(error);

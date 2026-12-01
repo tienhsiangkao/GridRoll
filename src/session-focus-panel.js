@@ -21,7 +21,7 @@ export class SessionFocusPanel{
  }
  create(rect){
   this.ready=false;this.lastState='';this.zoom=null;
-  const win=new this.BrowserWindow({...rect,title:'ShotaTakagi Focus',frame:false,transparent:true,backgroundColor:'#00000000',
+  const win=new this.BrowserWindow({...rect,title:'GridRoll Focus',frame:false,transparent:true,backgroundColor:'#00000000',
    resizable:false,alwaysOnTop:true,focusable:true,skipTaskbar:true,hasShadow:false,show:false,
    minimizable:false,maximizable:false,thickFrame:false,
    webPreferences:{preload:path.join(this.root,'src','session-focus-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});

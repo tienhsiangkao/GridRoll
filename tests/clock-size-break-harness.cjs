@@ -2,7 +2,7 @@
 const fs=require('fs'),os=require('os'),path=require('path');
 const {app,BrowserWindow,ipcMain}=require('electron');
 const root=path.resolve(process.argv[2]||path.join(__dirname,'..'));
-app.disableHardwareAcceleration();app.setName('ShotaTakagi clock size check');
+app.disableHardwareAcceleration();app.setName('GridRoll clock size check');
 app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'pokerrng-clock-size-')));
 let status={session:'00:59:59',seconds:3599,playing:true,paused:false,breakDue:false,controlsEnabled:true,layoutEnabled:true},actions=[];
 ipcMain.handle('clock:get',()=>status);

@@ -379,3 +379,33 @@ test('automatic reflow uses the applied profile rather than unapplied saved edit
   manager.maybeArrange(windows, config);
   assert.equal(table.getBounds().width, 500);
 });
+
+test('a title that briefly loses its blinds keeps its stake slot instead of swapping',()=>{
+  const titles=['Rush & Cash - $0.10 / $0.25','NLH - $1 / $2'];
+  const tables=titles.map((_,i)=>({...fakeWindow(i+1,{x:100+i*100,y:50,width:300,height:200}),getTitle:()=>titles[i]}));
+  const manager=new TableLayoutManager({windowManager:{getMonitors:()=>[fakeMonitor(1,true,{x:0,y:0,width:1200,height:800})]}});
+  const config=enabledConfig({arrangeOnStartup:false});
+  assert.equal(manager.maybeArrange(tables,config),true);
+  assert.equal(tables[1].getBounds().x,0);assert.equal(tables[0].getBounds().x,600);
+  titles[1]='NLH';
+  assert.equal(manager.maybeArrange(tables,config),false,'unknown stakes must not be treated as the lowest stake');
+  assert.equal(tables[1].getBounds().x,0);
+  titles[1]='NLH - $1 / $2';
+  assert.equal(manager.maybeArrange(tables,config),false);
+  assert.equal(tables[1].getBounds().x,0);assert.equal(tables[0].getBounds().x,600);
+});
+
+test('lock layout waits for the mouse to be released before restoring a dragged table',()=>{
+  let dragging=false;
+  const tables=[1,2].map(id=>fakeWindow(id,{x:id*50,y:50,width:300,height:200}));
+  const manager=new TableLayoutManager({windowManager:{getMonitors:()=>[fakeMonitor(1,true,{x:0,y:0,width:1200,height:800})]},isDragging:()=>dragging});
+  const config=enabledConfig({arrangeOnStartup:false,lockLayout:true});
+  assert.equal(manager.maybeArrange(tables,config),true);
+  assert.equal(tables[0].getBounds().x,0);
+  dragging=true;tables[0].setBounds({x:250,y:120});
+  assert.equal(manager.maybeArrange(tables,config),false,'a table being dragged must not be snapped back mid-drag');
+  assert.equal(tables[0].getBounds().x,250);
+  dragging=false;
+  assert.equal(manager.maybeArrange(tables,config),true);
+  assert.deepEqual(tables[0].getBounds(),{x:0,y:0,width:600,height:800});
+});
