@@ -1,0 +1,7 @@
+# Playing / Paused control
+
+User approved the proposed shared-clock Playing / Paused control: start playing remembers and minimizes unrelated visible windows once, protects poker windows/overlays, and begins active session time; pause stops time and restores only windows the app minimized, preserving position/maximized state. Reopening an unrelated window during play is allowed. Sitting out is explicitly declared by Pause; no screenshots or gameplay detection. Start paused on launch. Quit restores minimized windows. Keep automatic stake ordering and the shared clock default.
+
+Chosen approach: explicit session state, rather than inferring activity from window visibility or mouse inactivity. Windows accessibility returned only titles on three GG tables. Window focus is a one-time action per transition, never a recurring minimization loop. Protect own windows, poker-client windows and their owner chains, desktop/taskbar/system surfaces, modal dialogs and non-minimizable windows. Persist a recovery journal before minimization and tag actual HWNDs so handle reuse cannot restore an unrelated replacement window. Restore on pause/quit/restart recovery only when identity and tag match and the window is still minimized; user-restored windows remain untouched.
+
+P&L remains research only: user is considering alternatives, no agreed financial data source or access to cashier/PokerCraft. No financial-data scraping, screenshots, account access or invented live estimates.

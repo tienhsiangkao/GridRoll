@@ -1,0 +1,7 @@
+# Unified break controls and layout stability
+
+The user authorized roadmap items 1 and 2 only. All timer entry points must control the existing SessionComfort 50/10 cycle, retaining custom reminder settings, counted time, manual break start, and manual resume. Remove the independent 25/5 state and automatic transitions. Tray status and actions must reflect the same due/active/ready states as the clock and Settings.
+
+Verify the accepted six-table shelf and utilities through extended synthetic scans, visibility/minimize/cloak changes, enumeration omissions, confirmed destruction/reopen, utility dragging, and primary-display/DPI changes. Add a bounded local metadata diagnostic ring to the existing frame-status file: identities, geometry, visibility, overlay state, and workspace changes only. Observation cannot move, close, focus, or restore any window, and does not infer a disappearance cause from missing enumeration.
+
+Approach: reuse the existing session model and layout managers; one tray template builder and one pure metadata journal. A second timer would preserve conflicting behavior; replacing the accepted layout would exceed scope. No session history, account/result collection, screenshots, OCR, GG gameplay, native bypasses, dependencies, GG restart, or live layout experiments. Work in the original dirty checkout as previously requested, preserving unrelated work; put backups and evidence outside release. Verify the actual packaged app in isolated hidden simulations before replacing the original EXE.
