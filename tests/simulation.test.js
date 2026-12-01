@@ -10,8 +10,11 @@ import {installSimulationGuards} from '../src/simulation-guards.js';
 import {claimSimulationDirectory,publishSimulationReport} from '../src/simulation-profile.js';
 import {scheduleSimulation} from '../src/simulation-schedule.js';
 import {recordSimulationRngCommit} from '../src/simulation-runtime.js';
-const production=path.resolve('C:/Users/admin/AppData/Roaming/poker-rng-overlays');
-const isolated=path.resolve('C:/Users/admin/Documents/Codex/simulation-test-profile');
+// Absolute on the host OS: C:\Users\admin\... on Windows, /Users/admin/... on macOS.
+// (path.resolve('C:/...') on macOS would silently land under the current directory.)
+const absolute=p=>path.resolve(path.parse(process.cwd()).root,p);
+const production=absolute('Users/admin/AppData/Roaming/poker-rng-overlays');
+const isolated=absolute('Users/admin/Documents/Codex/simulation-test-profile');
 test('ordinary launches stay ordinary and explicit simulation requires a separate absolute directory',()=>{
  assert.equal(parseSimulationLaunch(['app.exe','--startup'],production),null);
  const result=parseSimulationLaunch(['app.exe','--simulate',`--simulation-dir=${isolated}`],production);

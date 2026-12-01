@@ -1,4 +1,5 @@
 import test from 'node:test';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import {LivePlacementGate} from '../src/live-test-gate.js';
 import {guardLiveWindow} from '../src/live-test-window.js';
@@ -41,7 +42,9 @@ test('native proxy stops the underlying setter after the one approved move',()=>
  assert.throws(()=>guarded.bringToTop());assert.equal(actualWrites,1);assert.equal(violations,2);
 });
 test('live CLI rejects missing, malformed, mixed-case or production profile arguments',()=>{
- const production='C:/Users/admin/AppData/Roaming/poker-rng-overlays',directory='C:/Users/admin/Documents/Codex/live-test-run',spec='C:/Users/admin/Documents/Codex/spec.json';
+ // Absolute on the host OS: C:\Users\admin\... on Windows, /Users/admin/... on macOS.
+ const absolute=p=>path.resolve(path.parse(process.cwd()).root,p);
+ const production=absolute('Users/admin/AppData/Roaming/poker-rng-overlays'),directory=absolute('Users/admin/Documents/Codex/live-test-run'),spec=absolute('Users/admin/Documents/Codex/spec.json');
  assert.equal(parseLiveTestLaunch(['--startup'],production),null);
  assert.equal(parseLiveTestLaunch(['--live-test',`--live-test-dir=${directory}`,`--live-test-spec=${spec}`],production).durationMs,120000);
  for(const args of [['--live-test'],['--live-test=true'],['--LIVE-TEST'],['--live-test',`--live-test-dir=${production}`,`--live-test-spec=${spec}`]])assert.throws(()=>parseLiveTestLaunch(args,production));

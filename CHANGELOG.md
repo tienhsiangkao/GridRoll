@@ -4,6 +4,16 @@ All notable changes to GridRoll are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Unit tests that hard-coded `C:/...` paths now build absolute paths for the
+  host OS, so `npm test` passes on macOS too. App behaviour is unchanged.
+
+### Documentation
+- `DEVELOPMENT.md`: results of the first run on a Mac, plus two macOS setup
+  pitfalls (checkout path with spaces, Electron extract on Node 26).
+
 ## [1.3.0] - 2026-12-01
 
 ### Changed
