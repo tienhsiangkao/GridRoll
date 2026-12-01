@@ -1,6 +1,6 @@
 # GridRoll
 
-GridRoll is a Windows desktop companion for multi-tabling online poker. It puts a
+GridRoll is a Windows and macOS desktop companion for multi-tabling online poker. It puts a
 small random-number overlay on every table, arranges tables in a tidy grid with
 docked slots for the poker client's utility windows, and keeps a session clock
 with break reminders.
@@ -27,9 +27,16 @@ hand histories or game state, and it never clicks or acts at the table.
   unrelated windows and restores them when you pause.
 
 Supported clients: the GGPoker family (GGPoker, GGnet, GGPCOM, Natural8) and
-CoinPoker.
+CoinPoker, on Windows and macOS.
+
+On macOS, GGPoker does not let other apps resize its tables, so GridRoll moves
+tables into the layout at the size you give them (drag a table's corner to
+resize it). Smaller tables fit more per screen. Everything else works as on
+Windows.
 
 ### Hotkeys
+
+On macOS, `Alt` is the Option key (⌥) and `Ctrl` is Control (⌃).
 
 | Keys | Action |
 | --- | --- |
@@ -39,6 +46,8 @@ CoinPoker.
 
 ## Install
 
+### Windows
+
 Download `GridRoll-<version>.exe` from
 [Releases](../../releases) and run it. It is a portable app: there is no
 installer, and Start with Windows can be turned on in Settings.
@@ -46,21 +55,37 @@ installer, and Start with Windows can be turned on in Settings.
 Settings are stored in `%APPDATA%\poker-rng-overlays\` (the folder name is kept
 from earlier versions so upgrades keep your preferences).
 
+### macOS (Apple silicon)
+
+1. Open `GridRoll-<version>-arm64.dmg` and drag GridRoll to Applications.
+2. The app is not notarized, so the first time, right-click GridRoll in
+   Applications and choose **Open**, then **Open** again.
+3. Allow GridRoll under **System Settings → Privacy & Security →
+   Accessibility** (macOS asks on first launch), then quit and reopen
+   GridRoll. Accessibility is what lets it read table titles and move tables.
+
+Open at login can be turned on in Settings. Settings are stored in
+`~/Library/Application Support/poker-rng-overlays/`.
+
 ## Platform support
 
 | | Windows | macOS |
 | --- | --- | --- |
-| Run GridRoll | Yes | No: window management uses Win32 APIs |
+| Run GridRoll | Yes | Yes (Apple silicon) |
+| RNG overlays, badges, frames, session tools | Yes | Yes |
+| Arrange tables | Yes | Yes |
+| Resize tables to fit the layout | Yes | No: GGPoker refuses it; tables keep your size |
 | Develop and run unit tests | Yes | Yes |
 | Electron UI harnesses | Yes | Yes |
-| Main-process harnesses (real windows) | Yes | No |
+| Main-process harnesses (real windows) | Yes | No (Win32 only) |
+| Build | `npm run dist` (`.exe`) | `npm run dist:mac` (`.dmg`) |
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for setup on either platform.
 
 ## Versioning
 
 GridRoll follows [Semantic Versioning](https://semver.org/). Each release is a
-git tag `vX.Y.Z` with a GitHub Release that carries the Windows build; the
+git tag `vX.Y.Z` with a GitHub Release that carries the Windows and macOS builds; the
 changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License

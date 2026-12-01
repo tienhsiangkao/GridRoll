@@ -59,12 +59,20 @@ const {
 } = electron;
 const BrowserWindow=simulation?.BrowserWindow||electron.BrowserWindow;
 const globalShortcut=isolatedRun?.globalShortcut||electron.globalShortcut;
-const screen=simulation?.screen||electron.screen;
-const nativeWindowManager=simulation?null:require('node-window-manager').windowManager;
+// Platform split: Windows uses node-window-manager + user32/dwmapi adapters;
+// macOS uses the Accessibility/CoreGraphics adapters in src/macos-*.js.
+const isMac=process.platform==='darwin';
+const macNative=!simulation&&isMac?(await import('./src/macos-native.js')).createMacNative():null;
+const screen=simulation?.screen||(isMac?(await import('./src/macos-screen.js')).createMacScreen(electron.screen):electron.screen);
+const nativeWindowManager=simulation?null:isMac?
+  (await import('./src/macos-window-manager.js')).createMacWindowManager(macNative,{screen,
+    titleFromAccessibility:processPath=>isKnownPokerClientWindow({path:processPath})}):
+  require('node-window-manager').windowManager;
 const windowManager=simulation?.windowManager||(liveTest?liveTest.wrapWindowManager(nativeWindowManager):nativeWindowManager);
 const readWindowDisplayState=simulation?simulation.readDisplayState:
   (await import('./src/windows-display-state.js')).createWindowDisplayStateReader();
-const createWindowsFocusAdapter=isolatedRun?()=>isolatedRun.focusAdapter:
+const createFocusAdapter=isolatedRun?()=>isolatedRun.focusAdapter:isMac?
+  (await import('./src/macos-focus-adapter.js')).createMacFocusAdapter:
   (await import('./src/windows-focus-adapter.js')).createWindowsFocusAdapter;
 const overlayPanelCss = fs.readFileSync(path.join(app.getAppPath(), 'src', 'overlay-panel.css'), 'utf8');
 
@@ -151,13 +159,16 @@ const logVerbose = (...args) => {
 };
 let workspacePlan=null,workspacePlanKey='',workspaceClockManual=false,sharedClockProgrammaticBounds=null;
 const pokerWorkspace=liveTest?new SixShelfWorkspace():new AutomaticPokerWorkspace();
-const realWorkspaceAdapter=simulation?null:(await import('./src/windows-workspace-adapter.js')).createWindowsWorkspaceAdapter();
+const realWorkspaceAdapter=simulation?null:isMac?
+  (await import('./src/macos-workspace-adapter.js')).createMacWorkspaceAdapter(macNative):
+  (await import('./src/windows-workspace-adapter.js')).createWindowsWorkspaceAdapter();
 const livePhysicalPlacer=liveTest?(await import('./src/windows-live-placement.js')).createWindowsLivePhysicalPlacer():null;
 const workspaceAdapter=simulation?.workspaceAdapter||(liveTest?liveTest.wrapAdapter(realWorkspaceAdapter,readWindowDisplayState,livePhysicalPlacer):realWorkspaceAdapter);
 const workspaceManager=new WorkspaceManager({adapter:workspaceAdapter,error:error=>console.error('[workspace]',error.message)});
 const tableLayoutManager = new TableLayoutManager({
   windowManager,
   canMove:win=>workspaceAdapter.visible(win),
+  fixedSize:win=>workspaceAdapter.inspect?.(win)?.resizable===false,
   isDragging:()=>workspaceAdapter.isDragging?.()===true,
   getLayoutWorkArea:monitor=>workspacePlan&&monitor.primary?workspacePlan.tableArea:monitor.workArea,
   getLayoutTargets:(monitor,ordered)=>workspacePlan&&monitor.primary?
@@ -306,9 +317,10 @@ function buildColorTierRegex() {
 buildColorTierRegex();
 
 const isDev = !app.isPackaged;
+const iconFile = isMac ? "app.png" : "app.ico";
 const iconPath = isDev
-  ? path.join(app.getAppPath(), "assets", "icons", "app.ico")
-  : path.join(process.resourcesPath, "assets", "icons", "app.ico");
+  ? path.join(app.getAppPath(), "assets", "icons", iconFile)
+  : path.join(process.resourcesPath, "assets", "icons", iconFile);
 
 try { logVerbose("Tray icon path:", iconPath, "exists:", fs.existsSync(iconPath)); } catch {}
 
@@ -544,6 +556,16 @@ function bufferHandleKey(buf) {
 }
 
 function getBrowserWindowHandleKey(bw) {
+  if (isMac && !simulation) {
+    // getNativeWindowHandle() is an NSView pointer on macOS; the window
+    // server id that the window list reports is in the media source id.
+    try {
+      const match = /^window:(\d+):/.exec(bw?.getMediaSourceId?.() || "");
+      return match ? match[1] : null;
+    } catch {
+      return null;
+    }
+  }
   if (!bw || typeof bw.getNativeWindowHandle !== "function") return null;
   try {
     const handle = bw.getNativeWindowHandle();
@@ -1542,7 +1564,7 @@ function initializeFocusWindows() {
     fs.writeFileSync(temporary,JSON.stringify({version:1,entries},null,2),'utf8');
     fs.renameSync(temporary,focusJournalPath);
   };
-  focusWindows=new FocusWindows({adapter:createWindowsFocusAdapter(windowManager),cookie:randomInt(1,0x7fffffff),save,
+  focusWindows=new FocusWindows({adapter:createFocusAdapter(windowManager),cookie:randomInt(1,0x7fffffff),save,
     isProtected:win=>{
       const own=collectOverlayHandleKeys();
       for(const extra of [settingsWindow,intervalSelectorWindow]){const key=getBrowserWindowHandleKey(extra);if(key)own.add(key);}
@@ -2118,6 +2140,7 @@ function readWindowsAutoStartCommand() {
 function setAutoStart(enabled) {
   if(isolatedRun)return;
   if (process.platform !== "win32") {
+    if (process.platform === "darwin" && !app.isPackaged) return;
     app.setLoginItemSettings({ openAtLogin: enabled, openAsHidden: true, args: [] });
     return;
   }
@@ -2789,6 +2812,7 @@ function createTray() {
       if (!tryPng.isEmpty()) img = tryPng;
     }
     if (img.isEmpty()) img = nativeImage.createEmpty();
+    if (isMac && !img.isEmpty()) img = img.resize({ height: 18 });
 
     tray = new Tray(img);
     console.log("[tray] Tray created successfully");
@@ -2944,6 +2968,19 @@ if (!singleInstanceLock) {
     console.log("[app] setAutoStart begin");
     setAutoStart(settings.autoStartEnabled === true);
     console.log("[app] startScanner begin");
+    if (isMac && !isolatedRun) {
+      // Titles, moves and minimized state all need Accessibility. Without it
+      // tables are still listed (window server) but cannot be read or moved.
+      // macOS only shows its prompt while GridRoll is not yet allowed.
+      try {
+        if (!electron.systemPreferences.isTrustedAccessibilityClient(false)) {
+          console.warn("[macOS] Accessibility is not allowed yet; asking. Allow GridRoll in System Settings > Privacy & Security > Accessibility, then restart GridRoll.");
+          electron.systemPreferences.isTrustedAccessibilityClient(true);
+        }
+      } catch (error) {
+        console.error("[macOS] Accessibility check failed:", error?.message || error);
+      }
+    }
     try{initializeFocusWindows();}catch(error){focusError='Focus recovery needs attention';console.error('[focus] Recovery failed:',error.message);}
     startScanner();
     console.log("[app] startSessionTimer begin");

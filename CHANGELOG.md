@@ -6,6 +6,23 @@ All notable changes to GridRoll are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **macOS support (Apple silicon).** GridRoll now runs on macOS with the same
+  overlays, stake badges, frames, session tools, layouts and Playing mode as on
+  Windows. Tables are found and moved through the Accessibility API, which
+  GridRoll asks for on first launch.
+- macOS build: `npm run dist:mac` makes `GridRoll-<version>-arm64.dmg`.
+- macOS client detection: GG clients by their `GGnet` table process (checked
+  with GGPoker and GG扑克) and CoinPoker by its Unity game app (not yet tried
+  with live CoinPoker tables).
+
+### Changed
+- On macOS, GGPoker does not allow other apps to resize its tables, so tables
+  keep the size you give them and are moved into the layout. Windows behaviour
+  is unchanged: tables are still resized to fit.
+- The settings switch reads "Open at login" on macOS (a login item) and
+  "Start with Windows" on Windows.
+
 ### Fixed
 - Unit tests that hard-coded `C:/...` paths now build absolute paths for the
   host OS, so `npm test` passes on macOS too. App behaviour is unchanged.

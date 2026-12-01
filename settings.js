@@ -320,3 +320,9 @@ async function init() {
 }
 
 init().catch((err) => console.error("[settings] init failed:", err));
+
+// Same switch, platform wording: a Run entry on Windows, a login item on macOS.
+if (window.appSettings?.platform === "darwin") {
+  const autoStartTitle = document.getElementById("autoStartTitle");
+  if (autoStartTitle) autoStartTitle.textContent = "Open at login";
+}

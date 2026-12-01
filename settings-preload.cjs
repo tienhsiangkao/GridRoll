@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 const api = {
+  platform: process.platform,
   get: () => ipcRenderer.invoke("settings:get"),
   update: (patch) => ipcRenderer.invoke("settings:update", patch),
   onChange: (cb) => {

@@ -3,7 +3,11 @@ import {utilityDockPartitions} from './workspace-packing.js';
 import {calculateSixShelf} from './six-shelf-layout.js';
 
 export function isGgProcess(win) {
-  return /(?:^|[\\/])(?:ggnet|ggpoker|ggpcom|natural8|natural8net)[.]exe$/i.test(String(win.path||win.processPath||''));
+  const processPath=String(win.path||win.processPath||'');
+  // Windows: GGnet.exe and friends. macOS: every GG client (GGPoker, GG扑克,
+  // Natural8) runs its tables in a bundle executable named GGnet.
+  return /(?:^|[\\/])(?:ggnet|ggpoker|ggpcom|natural8|natural8net)[.]exe$/i.test(processPath)||
+    /[.]app\/Contents\/MacOS\/GGnet$/i.test(processPath);
 }
 export function classifyPokerUtility(win,info={}) {
   if(!isGgProcess(win))return null;

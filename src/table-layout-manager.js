@@ -5,6 +5,7 @@ import {
   normalizeTableLayoutSettings
 } from "./table-layout.js";
 import { stakeBadgeForTitle } from './table-stakes.js';
+import { isGgProcess } from './poker-workspace.js';
 import {physicalToNativeBounds,nativeReadbackBounds} from './native-window-bounds.js';
 function stakeLevel(win) {try{return stakeBadgeForTitle(win.getTitle?.()||win.title||'')?.level||0;}catch{return 0;}}
 
@@ -98,7 +99,8 @@ function sameIdentity(win,record){const current=identityOf(win);return record&&c
 
 export class TableLayoutManager {
   constructor({ windowManager, log = () => {}, error = console.error,getLayoutWorkArea=monitor=>monitor.workArea,getLayoutTargets=()=>undefined,
-    canMove=win=>win.isVisible?.()!==false&&win.isMinimized?.()!==true,now=()=>performance.now(),isDragging=()=>false } = {}) {
+    canMove=win=>win.isVisible?.()!==false&&win.isMinimized?.()!==true,now=()=>performance.now(),isDragging=()=>false,
+    fixedSize=()=>false } = {}) {
     if (!windowManager) throw new Error("TableLayoutManager requires a window manager");
     this.windowManager = windowManager;
     this.log = log;
@@ -106,6 +108,9 @@ export class TableLayoutManager {
     this.getLayoutWorkArea=getLayoutWorkArea;
     this.getLayoutTargets=getLayoutTargets;
     this.canMove=canMove;
+    // Tables whose client refuses programmatic resizing (GGPoker on macOS)
+    // keep their own size: only the slot's position is applied and checked.
+    this.fixedSize=fixedSize;
     this.now=now;this.isDragging=isDragging;this.displayRepair=null;
     this.scanHadNoTables=false;
     this.originalBounds = new Map();
@@ -229,16 +234,17 @@ export class TableLayoutManager {
     // desktop cells produces pillarboxing/letterboxing inside the client.
     // Use the same 7:5 table shape at every grid size; other clients retain
     // their existing layout behavior.
-    const ggTables=orderedWindows.every(win=>/(?:^|[\\/])(?:ggnet|ggpoker|ggpcom|natural8|natural8net)[.]exe$/i.test(String(win.path||win.processPath||'')));
+    const ggTables=orderedWindows.every(isGgProcess);
     const targets = monitor.targets ?? calculateTileRects(monitor.workArea, orderedWindows.length, profile,{columnFirst:true,tableAspectRatio:ggTables?1.4:undefined});
     const exact=monitor.targets!==undefined;
     let moved = 0;
 
     for (let index = 0; index < orderedWindows.length; index++) {
       const win = orderedWindows[index];
-      const target = targets[index];
+      let target = targets[index];
       try {
         if(!this.movable(win))continue;
+        target = this.sizedFor(win, target);
         const current = physicalBounds(win);
         if (!this.originalBounds.has(win.id)||!sameIdentity(win,this.originalIdentities.get(win.id))) {
           this.originalBounds.set(win.id, { ...current });
@@ -269,11 +275,20 @@ export class TableLayoutManager {
     return true;
   }
 
+  sizedFor(win, rect) {
+    let fixed=false;
+    try{fixed=this.fixedSize(win)===true;}catch{}
+    if(!fixed||!rect)return rect;
+    const current=physicalBounds(win);
+    return {...rect,width:current.width,height:current.height};
+  }
+
   hasDrift(windows) {
     for (const win of windows) {
-      const expected = this.assignedBounds.get(win.id);
-      if (!expected) continue;
+      const assigned = this.assignedBounds.get(win.id);
+      if (!assigned) continue;
       try {
+        const expected = this.sizedFor(win, assigned);
         if (!(this.exactTargets?exactPhysicalBounds(physicalBounds(win),expected,windowScale(win)):boundsApproximatelyEqual(physicalBounds(win),expected,4))) return true;
       } catch {
         return true;
@@ -337,11 +352,12 @@ export class TableLayoutManager {
     try{dragging=this.isDragging()===true;}catch{}
     if (this.active && config.lockLayout && !dragging) {
       for (const win of windows) {
-        const expected = this.assignedBounds.get(win.id);
-        if (!expected) continue;
+        const assigned = this.assignedBounds.get(win.id);
+        if (!assigned) continue;
         try {
           if(!this.movable(win))continue;
           if(!sameIdentity(win,this.originalIdentities.get(win.id)))continue;
+          const expected = this.sizedFor(win, assigned);
           if (!(this.exactTargets?exactPhysicalBounds(physicalBounds(win),expected,windowScale(win)):boundsApproximatelyEqual(physicalBounds(win),expected,4))) {
             setPhysicalBounds(win, expected);
             repaired = true;

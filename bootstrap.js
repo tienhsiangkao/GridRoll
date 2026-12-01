@@ -40,9 +40,10 @@ try{
   Object.defineProperty(globalThis,Symbol.for(liveConfig?'PokerRNG.liveTest':'PokerRNG.simulation'),{value:runtime});
   scheduleSimulation({ready:()=>app.whenReady(),initialize:runtime.initialize,
     loadMain:()=>import('./main.js'),run:runtime.run,failed});
- }else if(process.platform!=='win32'){
-  // main.js loads Win32 window APIs (user32/dwmapi via koffi) at startup.
-  console.error('[bootstrap] GridRoll runs on Windows only. On this platform use `npm test` for development (see DEVELOPMENT.md).');
+ }else if(!['win32','darwin'].includes(process.platform)){
+  // main.js loads native window APIs at startup: user32/dwmapi on Windows,
+  // Accessibility/CoreGraphics on macOS. Nothing exists for other platforms.
+  console.error('[bootstrap] GridRoll runs on Windows and macOS only. On this platform use `npm test` for development (see DEVELOPMENT.md).');
   electron.app.exit(0);
  }else await import('./main.js');
 }catch(error){

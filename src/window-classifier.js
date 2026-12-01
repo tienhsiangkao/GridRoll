@@ -23,6 +23,29 @@ const POKER_EXECUTABLES = new Set([
   "coinpoker.exe"
 ]);
 
+// macOS bundle executables (`<App>.app/Contents/MacOS/<name>`). Only matched
+// inside an app bundle, which Windows paths never are.
+const MAC_BROWSER_EXECUTABLES = new Set([
+  "google chrome",
+  "safari",
+  "firefox",
+  "microsoft edge",
+  "brave browser",
+  "opera",
+  "vivaldi",
+  "arc",
+  "thorium",
+  "waterfox",
+  "librewolf"
+]);
+
+// GG clients on macOS (GGPoker, GG扑克, Natural8) run tables in "GGnet";
+// CoinPoker tables run in its Unity "CoinPoker Game.app".
+const MAC_POKER_EXECUTABLES = new Set([
+  "ggnet",
+  "coinpoker"
+]);
+
 const POKER_CLASS_TOKENS = [
   "ggpoker",
   "ggnetwork",
@@ -66,6 +89,11 @@ const DEFAULT_NON_TABLE_TITLE_KEYWORDS = [
 
 function executableName(win) {
   return path.win32.basename(String(win?.path || win?.processPath || "")).toLowerCase();
+}
+
+function macBundleExecutable(win) {
+  const match = /\.app\/Contents\/MacOS\/([^/]+)$/i.exec(String(win?.path || win?.processPath || ""));
+  return match ? match[1].toLowerCase() : "";
 }
 
 function executablePath(win) {
@@ -120,6 +148,7 @@ function titleStartsWithAny(title, prefixes) {
 export function isBrowserWindow(win) {
   const executable = executableName(win);
   if (BROWSER_EXECUTABLES.has(executable)) return true;
+  if (MAC_BROWSER_EXECUTABLES.has(macBundleExecutable(win))) return true;
 
   let title = "";
   try {
@@ -147,6 +176,7 @@ export function isKnownNonTablePokerWindowTitle(title, options = {}) {
 export function isKnownPokerClientWindow(win, options = {}) {
   const executable = executableName(win);
   if (POKER_EXECUTABLES.has(executable)) return true;
+  if (MAC_POKER_EXECUTABLES.has(macBundleExecutable(win))) return true;
 
   const proc = processName(win);
   if (POKER_EXECUTABLES.has(proc)) return true;
@@ -166,7 +196,18 @@ export function isKnownPokerClientWindow(win, options = {}) {
   return false;
 }
 
+const MAC_COINPOKER_GAME = /\/unity-resources-[^/]+\/coinpoker game\.app\/contents\/macos\/coinpoker$/i;
+
 export function isCoinPokerContainerWindow(win) {
+  if (MAC_COINPOKER_GAME.test(String(win?.path || win?.processPath || ""))) {
+    let macTitle = "";
+    try {
+      macTitle = normalizeWindowTitle(win?.getTitle?.() || win?.title || "");
+    } catch {
+      return false;
+    }
+    return macTitle.toLowerCase() === "coinpoker";
+  }
   const executable = executableName(win);
   const proc = processName(win);
   if (executable !== "coinpoker.exe" && proc !== "coinpoker.exe") {

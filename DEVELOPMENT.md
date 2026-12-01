@@ -1,7 +1,7 @@
 # Developing GridRoll
 
 GridRoll is an Electron app (main process in `main.js`, entry `bootstrap.js`).
-It **runs** only on Windows, but you can **develop** it on Windows or macOS.
+It runs and can be developed on Windows and macOS (Apple silicon).
 
 ## Setup
 
@@ -31,31 +31,54 @@ anything under `~/Library/Application Support/`). node-gyp's `make` build of
 | `npm run test:unit` | `node --test`: pure logic (layout planner, RNG state, classifiers, ...) | Yes |
 | `npm run test:renderer` / `test:settings` / `test:clock` | Electron UI harnesses for the overlay, settings and clock pages | Yes |
 | `npm run test:startup` / `test:attachment` / `test:automatic` / `test:workspace` | Start the real main process against live Win32 windows | No |
-| `npm start` | Launch the app | Prints "runs on Windows only" and exits |
+| `npm start` | Launch the app | Yes (allow Electron under Accessibility first, see below) |
 | `npm run dist` | Build `release-<version>/GridRoll-<version>.exe` | Build on Windows |
+| `npm run dist:mac` | Build `release-<version>/GridRoll-<version>-arm64.dmg` | Build on the Mac |
 
 ## Platform notes
 
-The Windows-only parts:
+The native window layer is split by `process.platform` in `main.js`. Both sides
+present the same window interface (node-window-manager's `Window`: `id`,
+`processId`, `path`, `getTitle`, `getBounds`, `setBounds`, `isVisible`, ...) and
+the same adapter shapes, so everything above them is shared.
 
-| Area | Files |
-| --- | --- |
-| Win32 calls through `koffi` (user32, dwmapi) | `src/windows-workspace-adapter.js`, `src/windows-focus-adapter.js`, `src/windows-display-state.js`, `src/windows-live-placement.js` |
-| Window enumeration and moves | `node-window-manager`, used throughout `main.js` |
-| Poker client detection by `.exe` name | `src/window-classifier.js`, `src/poker-workspace.js` |
-| Start with Windows (`HKCU\...\Run`) | `main.js` (`setAutoStart`) |
-| Physical-pixel / DPI handling | `src/native-window-bounds.js`, `src/table-layout-manager.js` |
+| Area | Windows | macOS |
+| --- | --- | --- |
+| Native calls through `koffi` | user32, dwmapi: `src/windows-workspace-adapter.js`, `src/windows-focus-adapter.js`, `src/windows-display-state.js`, `src/windows-live-placement.js` | CoreGraphics, Accessibility, libproc: `src/macos-native.js` |
+| Window list, titles, moves | `node-window-manager` | `src/macos-window-manager.js` (window server list + Accessibility titles and moves) |
+| Layout adapter | `src/windows-workspace-adapter.js` | `src/macos-workspace-adapter.js` |
+| Playing mode (minimise other windows) | `src/windows-focus-adapter.js` | `src/macos-focus-adapter.js` |
+| Poker client detection | `.exe` names in `src/window-classifier.js`, `src/poker-workspace.js` | bundle executables (`*.app/Contents/MacOS/GGnet`, CoinPoker's Unity game) in the same files |
+| Start at login | `HKCU\...\Run` in `main.js` (`setAutoStart`) | login item (`app.setLoginItemSettings`), packaged app only |
+| Units | Physical pixels, per-monitor DPI (`src/native-window-bounds.js`) | Points everywhere; `src/macos-screen.js` reports scale 1 so the shared code sees one unit |
+| Own overlay windows | `getNativeWindowHandle()` (HWND) | `getMediaSourceId()` (window server id) |
 
-`main.js` loads the workspace adapter at startup, so on other platforms
-`bootstrap.js` exits with a message instead of launching. The isolated
-simulation (`npm start -- --simulate --simulation-dir=<absolute path>`) replaces
-the window adapters with fakes and also runs on macOS (see below). A macOS
-port would need macOS adapters for those files, plus detection of the macOS
-poker clients.
+macOS specifics:
+
+- **Accessibility permission** is required for titles, moves and minimized
+  state. Without it, tables are still listed but cannot be read or moved. In
+  development the permission belongs to `node_modules/electron/dist/Electron.app`;
+  for the packaged app, to `GridRoll.app`. macOS only applies a newly granted
+  permission after the app restarts.
+- **Fixed-size tables.** GGPoker on macOS marks a table's size as read-only to
+  other apps (`AXSize` not settable). The adapter reports such a window's
+  current size as both minimum and maximum, the planners size cells around it,
+  and `TableLayoutManager` (`fixedSize`) moves the table to its slot without
+  resizing it or "repairing" its size afterwards.
+- **Titles** are read over Accessibility only for poker-client processes; each
+  read is a round trip to that app and the scan sees every window on screen.
+- **Other Spaces / hidden apps** count as cloaked, like a window on another
+  Windows virtual desktop.
+
+`bootstrap.js` exits with a message on any platform other than Windows and
+macOS. The isolated simulation (`npm start -- --simulate
+--simulation-dir=<absolute path>`) replaces the window adapters with fakes and
+runs on both.
 
 Everything else (layout planner, table ordering, RNG state, stake parsing,
 session clock, overlay sizing) is plain JavaScript and is covered by
-`npm run test:unit` on any platform.
+`npm run test:unit` on any platform. The macOS window layer is tested through a
+fake native module (`tests/macos-*.test.js`), so those tests run on Windows too.
 
 ## Making a release
 
@@ -68,6 +91,9 @@ session clock, overlay sizing) is plain JavaScript and is covered by
    Release for `vX.Y.Z` (github.com → Releases → Draft a new release, or
    `gh release create vX.Y.Z release-X.Y.Z/GridRoll-X.Y.Z.exe --notes-from-tag`)
    and attach `release-X.Y.Z/GridRoll-X.Y.Z.exe`.
+6. On the Mac: `npm ci && npm test && npm run dist:mac`, then attach
+   `release-X.Y.Z/GridRoll-X.Y.Z-arm64.dmg` to the same Release
+   (`gh release upload vX.Y.Z release-X.Y.Z/GridRoll-X.Y.Z-arm64.dmg`).
 
 Use a patch version (`1.3.1`) for fixes, a minor version (`1.4.0`) for new
 features, and a major version (`2.0.0`) for changes that break settings or
@@ -111,9 +137,18 @@ cd ../.. && npx electron --version
 `ditto` keeps the symlinks inside `Electron.app`'s frameworks, which plain
 `unzip` can break.
 
+### If `npm run dist:mac` fails with "require is not defined in ES module scope"
+
+electron-builder runs helper scripts from `~/Library/Caches/electron-builder/`.
+A `package.json` with `"type": "module"` in a parent folder of that cache (for
+example `~/package.json`) makes Node load them as ES modules and they crash.
+The repo ships `assets/icons/app.icns` so the icon step never needs them; if
+another step hits this, move that `package.json` out of the way for the build.
+
 ## Repository conventions
 
 - Line endings are LF everywhere (`.gitattributes`).
 - Build output (`release-*/`, `dist/`) and `node_modules/` are not committed.
-- Settings live in `%APPDATA%\poker-rng-overlays\`. The folder name is kept for
-  compatibility; don't rename it without a migration.
+- Settings live in `%APPDATA%\poker-rng-overlays\` on Windows and
+  `~/Library/Application Support/poker-rng-overlays/` on macOS. The folder name
+  is kept for compatibility; don't rename it without a migration.
