@@ -11,7 +11,9 @@ All notable changes to GridRoll are listed here. The format follows
   overlays, stake badges, frames, session tools, layouts and Playing mode as on
   Windows. Tables are found and moved through the Accessibility API, which
   GridRoll asks for on first launch.
-- macOS build: `npm run dist:mac` makes `GridRoll-<version>-arm64.dmg`.
+- macOS build: `npm run dist:mac` makes `GridRoll-<version>-arm64.dmg`, signed
+  with a local "GridRoll Local Signing" certificate (`npm run mac:signing-setup`
+  creates it once per Mac) so Accessibility stays allowed across updates.
 - macOS client detection: GG clients by their `GGnet` table process (checked
   with GGPoker and GG扑克) and CoinPoker by its Unity game app (not yet tried
   with live CoinPoker tables).

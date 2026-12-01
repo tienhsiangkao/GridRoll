@@ -34,6 +34,7 @@ anything under `~/Library/Application Support/`). node-gyp's `make` build of
 | `npm start` | Launch the app | Yes (allow Electron under Accessibility first, see below) |
 | `npm run dist` | Build `release-<version>/GridRoll-<version>.exe` | Build on Windows |
 | `npm run dist:mac` | Build `release-<version>/GridRoll-<version>-arm64.dmg` | Build on the Mac |
+| `npm run mac:signing-setup` | Create the local signing certificate `dist:mac` uses (once per Mac) | macOS only |
 
 ## Platform notes
 
@@ -60,6 +61,14 @@ macOS specifics:
   development the permission belongs to `node_modules/electron/dist/Electron.app`;
   for the packaged app, to `GridRoll.app`. macOS only applies a newly granted
   permission after the app restarts.
+- **Signing keeps that permission.** `npm run dist:mac` signs with the local
+  self-signed certificate "GridRoll Local Signing"; create it once per Mac with
+  `npm run mac:signing-setup` (it asks for the login password once to trust it
+  for code signing). macOS then identifies GridRoll by app ID + certificate, so
+  Accessibility stays allowed across rebuilds and reinstalls. An ad-hoc build
+  is identified only by its hash, so every rebuild would need the permission
+  again. Without the certificate, `dist:mac` stops with an error about the
+  missing identity; run the setup script first.
 - **Fixed-size tables.** GGPoker on macOS marks a table's size as read-only to
   other apps (`AXSize` not settable). The adapter reports such a window's
   current size as both minimum and maximum, the planners size cells around it,
@@ -91,7 +100,8 @@ fake native module (`tests/macos-*.test.js`), so those tests run on Windows too.
    Release for `vX.Y.Z` (github.com → Releases → Draft a new release, or
    `gh release create vX.Y.Z release-X.Y.Z/GridRoll-X.Y.Z.exe --notes-from-tag`)
    and attach `release-X.Y.Z/GridRoll-X.Y.Z.exe`.
-6. On the Mac: `npm ci && npm test && npm run dist:mac`, then attach
+6. On the Mac (first time only: `npm run mac:signing-setup`):
+   `npm ci && npm test && npm run dist:mac`, then attach
    `release-X.Y.Z/GridRoll-X.Y.Z-arm64.dmg` to the same Release
    (`gh release upload vX.Y.Z release-X.Y.Z/GridRoll-X.Y.Z-arm64.dmg`).
 

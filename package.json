@@ -28,7 +28,8 @@
     "audit": "npm audit --omit=dev",
     "dist": "electron-builder --win portable --publish=never",
     "dist:win": "electron-builder --win portable --publish=never",
-    "dist:mac": "electron-builder --mac dmg --arm64 --publish=never"
+    "dist:mac": "electron-builder --mac dmg --arm64 --publish=never",
+    "mac:signing-setup": "bash tools/mac-signing-setup.sh"
   },
   "build": {
     "appId": "com.yourname.gridroll",
@@ -96,7 +97,7 @@
       ],
       "icon": "assets/icons/app.icns",
       "category": "public.app-category.utilities",
-      "identity": "-",
+      "identity": "GridRoll Local Signing",
       "hardenedRuntime": false,
       "gatekeeperAssess": false
     },

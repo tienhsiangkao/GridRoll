@@ -63,6 +63,8 @@ from earlier versions so upgrades keep your preferences).
 3. Allow GridRoll under **System Settings → Privacy & Security →
    Accessibility** (macOS asks on first launch), then quit and reopen
    GridRoll. Accessibility is what lets it read table titles and move tables.
+   Builds made on this Mac are signed with its "GridRoll Local Signing"
+   certificate, so updating GridRoll keeps the permission.
 
 Open at login can be turned on in Settings. Settings are stored in
 `~/Library/Application Support/GridRoll/`. On first start GridRoll copies in
