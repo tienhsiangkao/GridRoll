@@ -156,3 +156,18 @@ test('screen wrapper presents points: scale 1 and identity conversions, everythi
   screen.on('display-metrics-changed',()=>{});assert.equal(listened[0],'display-metrics-changed');
   assert.equal(real.getAllDisplays()[0].scaleFactor,2,'the real screen is not modified');
 });
+
+test('a table keeps its title when an Accessibility read times out after a move',()=>{
+  // Live run: right after arranging, GG was busy redrawing, the title read
+  // timed out and the scan treated all four tables as gone (window-invalid).
+  const native=fakeNative(),now=clock(),wm=manager(native,{now});
+  const [table]=wm.getWindows();
+  assert.equal(table.getTitle(),'Rush & Cash - $0.10 / $0.25');
+  assert.equal(table.setBounds({x:135,y:39,width:893,height:645}),true);
+  const read=native.title;native.title=()=>null;
+  assert.equal(table.getTitle(),'Rush & Cash - $0.10 / $0.25','a move does not throw the title away');
+  now.advance(5000);
+  assert.equal(table.getTitle(),'Rush & Cash - $0.10 / $0.25','a failed read keeps the last title seen');
+  native.title=read;native.title=()=>'Rush & Cash - $0.25 / $0.50';now.advance(5000);
+  assert.equal(table.getTitle(),'Rush & Cash - $0.25 / $0.50','a successful read still updates it');
+});

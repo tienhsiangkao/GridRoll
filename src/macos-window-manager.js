@@ -14,7 +14,7 @@ const SNAPSHOT_MS = 100, AX_MS = 1000, STATE_MS = 250;
 // and the scan asks for the title of every window on screen.
 export function createMacWindowManager(native, { screen = null, now = () => performance.now(), titleFromAccessibility = () => true } = {}) {
   let snapshot = { at: -Infinity, list: [], byId: new Map() };
-  const paths = new Map(), axCache = new Map(), titles = new Map(), states = new Map();
+  const paths = new Map(), axCache = new Map(), lastTitles = new Map(), states = new Map();
 
   function refresh(maxAge = SNAPSHOT_MS) {
     if (now() - snapshot.at <= maxAge) return snapshot;
@@ -55,7 +55,9 @@ export function createMacWindowManager(native, { screen = null, now = () => perf
     if (states.size > 2048) states.delete(states.keys().next().value);
     return value;
   }
-  function forget(id) { for (const k of [...states.keys()]) if (k.startsWith(`${id}:`)) states.delete(k); snapshot.at = -Infinity; }
+  // After a move or minimize: re-read geometry and state, but not the title,
+  // which a move does not change.
+  function forget(id) { for (const k of [...states.keys()]) if (k.startsWith(`${id}:`) && k !== `${id}:title`) states.delete(k); snapshot.at = -Infinity; }
 
   function displays() {
     try { return screen?.getAllDisplays?.() || []; } catch { return []; }
@@ -93,11 +95,15 @@ export function createMacWindowManager(native, { screen = null, now = () => perf
       let wanted = false;
       try { wanted = titleFromAccessibility(this.path) === true; } catch {}
       if (!wanted) return '';
+      // A read can time out while the app is busy (GG redrawing right after
+      // a move); main.js treats an empty title as a closed window, so keep
+      // the last title seen until a read succeeds again.
       return cachedState(this.id, 'title', () => {
         const ref = axRef(this);
         let title = null;
         try { title = ref ? native.title(ref) : null; } catch {}
-        return title || '';
+        if (title) { lastTitles.set(this.id, title); if (lastTitles.size > 512) lastTitles.delete(lastTitles.keys().next().value); }
+        return title || lastTitles.get(this.id) || '';
       }, AX_MS);
     }
     getBounds() {

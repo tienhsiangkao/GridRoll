@@ -26,6 +26,12 @@ All notable changes to GridRoll are listed here. The format follows
 ### Fixed
 - Unit tests that hard-coded `C:/...` paths now build absolute paths for the
   host OS, so `npm test` passes on macOS too. App behaviour is unchanged.
+- An "Object has been destroyed" error dialog no longer appears while quitting
+  when a stake frame reports in after its window has closed (all platforms).
+- macOS: quitting from ⌘Q, the Dock, logout or shutdown no longer gets
+  cancelled by GridRoll's overlays, which cannot be closed one by one.
+- macOS: overlays are no longer dropped and rebuilt right after tables are
+  arranged, when GGPoker is briefly too busy to report a table's title.
 
 ### Documentation
 - `DEVELOPMENT.md`: results of the first run on a Mac, plus two macOS setup

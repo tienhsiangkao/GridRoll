@@ -2776,27 +2776,7 @@ function buildMenu() {
     { type: "separator" },
     { label: "Quit", click: () => {
       console.log("[app] Quitting application...");
-      appShuttingDown = true;
-      stopScanner();
-      tableLayoutManager.stop(liveTest?{...settings.tableLayout,restoreOnStop:false}:settings.tableLayout, "quit");
-      globalShortcut.unregisterAll();
-
-      // Destroy all overlays (main, stakes, clock)
-      for (const entry of overlays.values()) {
-        try { if (entry.bw) entry.bw.destroy(); } catch {}
-        try { if (entry.stakesBw) entry.stakesBw.destroy(); } catch {}
-        try { if (entry.clockBw) entry.clockBw.destroy(); } catch {}
-        try { entry.frameBw?.destroy(); } catch {}
-      }
-      overlays.clear();
-      sessionFocusPanel?.destroy();
-
-      if (settingsWindow && !settingsWindow.isDestroyed()) {
-        try { settingsWindow.destroy(); } catch {}
-      }
-      if (tray) {
-        try { tray.destroy(); } catch {}
-      }
+      releaseWindowsForQuit();
       app.quit();
     }}
   ]);
@@ -2932,7 +2912,9 @@ if (!singleInstanceLock) {
 
     // Handle IPC messages
     ipcMain.on('stake-frame-drawn',(event,state) => {
-      const entry = Array.from(overlays.values()).find(e=>e.frameBw?.webContents?.id===event.sender.id);
+      // A frame can report after its window was destroyed (quit closes every
+      // window first); reading webContents of a destroyed window throws.
+      const entry = Array.from(overlays.values()).find(e=>e.frameBw&&!e.frameBw.isDestroyed?.()&&e.frameBw.webContents?.id===event.sender.id);
       if (!entry || !state || state.version !== entry.frameVersion || typeof state.painted !== 'boolean') return;
       entry.framePainted = {...state,at:new Date().toISOString()};
       queueFrameDiagnostics();
@@ -3028,9 +3010,42 @@ app.on("will-quit", (event) => {
   }
 });
 
+// Stops scanning and layout, then destroys every overlay. Overlays are
+// created with closable:false, and on macOS app.quit() is cancelled by any
+// window that refuses to close, so they must be destroyed before quitting.
+let windowsReleasedForQuit = false;
+function releaseWindowsForQuit() {
+  if (windowsReleasedForQuit) return;
+  windowsReleasedForQuit = true;
+  appShuttingDown = true;
+  stopScanner();
+  tableLayoutManager.stop(liveTest?{...settings.tableLayout,restoreOnStop:false}:settings.tableLayout, "quit");
+  globalShortcut.unregisterAll();
+
+  // Destroy all overlays (main, stakes, clock)
+  for (const entry of overlays.values()) {
+    try { if (entry.bw) entry.bw.destroy(); } catch {}
+    try { if (entry.stakesBw) entry.stakesBw.destroy(); } catch {}
+    try { if (entry.clockBw) entry.clockBw.destroy(); } catch {}
+    try { entry.frameBw?.destroy(); } catch {}
+  }
+  overlays.clear();
+  sessionFocusPanel?.destroy();
+
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    try { settingsWindow.destroy(); } catch {}
+  }
+  if (tray) {
+    try { tray.destroy(); } catch {}
+  }
+}
+
 // Also handle before-quit for more control
 app.on("before-quit", (event) => {
   console.log("[app] Before quit event triggered");
+  // macOS quits from ⌘Q, the Dock, logout and shutdown without the tray
+  // menu; without this the non-closable overlays cancel the quit.
+  if (isMac) releaseWindowsForQuit();
   sessionFocusPanel?.destroy();
   restoreFocusWindows();
   if (overlayAnchorPersistTimer) {
