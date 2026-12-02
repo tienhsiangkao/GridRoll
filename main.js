@@ -23,7 +23,7 @@ import { updateUnmatchedTableMisses } from "./src/overlay-retention.js";
 import { anchorsEqual, normalizedAnchorFromRect } from "./src/overlay-position.js";
 import { rngOverlaySize, normalizeRngSizing, auxiliaryOverlayLayout, heroHandOverlayRect } from "./src/overlay-sizing.js";
 import { isPokerTableWindowEffectivelyVisible as nativeTableVisible, hideOverlayWindows } from "./src/window-visibility.js";
-import { computeOverlayPlacement, nativeBoundsToDip } from "./src/window-occlusion.js";
+import { computeOverlayPlacement, nativeBoundsToDip, rectCovered } from "./src/window-occlusion.js";
 import { parseStakes, stakeBadgeForTitle } from "./src/table-stakes.js";
 import { tableFrameLayout } from "./src/table-frame-layout.js";
 import {
@@ -929,6 +929,7 @@ function createOverlayFor(win) {
     maximizable: false,
     closable: false,
     thickFrame: false,              /* minimal window frame */
+    roundedCorners: false,          /* macOS: square, unclipped corners */
     titleBarStyle: 'hidden',        /* hide title bar completely */
     webPreferences: {
       preload: path.join(app.getAppPath(), "preload.cjs"),
@@ -1052,6 +1053,7 @@ function createStakesOverlay(win, tableBounds) {
     maximizable: false,
     closable: false,
     thickFrame: false,
+    roundedCorners: false,
     titleBarStyle: 'hidden',
     webPreferences: {
       contextIsolation: true,
@@ -1133,7 +1135,7 @@ function createStakesOverlay(win, tableBounds) {
       tableMinimized = win.isMinimized?.() || false;
     } catch {}
     const overlayEntry = overlays.get(id);
-    if (overlayEntry?.isOccluded) {
+    if (overlayEntry?.isOccluded || overlayEntry?.stakesCovered) {
       tableVisible = false;
     }
     const allowAutoShow =
@@ -1190,6 +1192,7 @@ function createClockOverlay(win, tableBounds) {
     maximizable: false,
     closable: false,
     thickFrame: false,
+    roundedCorners: false,
     titleBarStyle: 'hidden',
     webPreferences: {
       preload:path.join(app.getAppPath(),'src','clock-preload.cjs'),
@@ -1287,7 +1290,7 @@ function updateStakeFrame(entry, table) {
     const frame = new BrowserWindow({ ...table, frame:false, transparent:true,
       backgroundColor:'#00000000', resizable:false, alwaysOnTop:true, focusable:false,
       skipTaskbar:true, hasShadow:false, show:false, minimizable:false, maximizable:false,
-      thickFrame:false, webPreferences:{ preload:path.join(app.getAppPath(),'src','table-frame-preload.cjs'),
+      thickFrame:false, roundedCorners:false, webPreferences:{ preload:path.join(app.getAppPath(),'src','table-frame-preload.cjs'),
         contextIsolation:true,nodeIntegration:false,backgroundThrottling:false } });
     entry.frameBw = frame;
     entry.frameReady = false;
@@ -1381,11 +1384,16 @@ function updateOverlayPosition(win, occlusionMap = lastOcclusionMap) {
     const title = entry.lastTitle || "";
     const badge = stakeBadgeForTitle(title);
     entry.stakesBadgeValid = !!badge;
+    entry.stakesCovered = false;
     if (badge) {
       const isRushCash = badge.rush;
       
       // Dynamic sizing based on table dimensions
       const { fontSize,panelHeight:stakesPanelHeight, width: stakesWidth, height: stakesHeight, x: stakesX, y: stakesY } = auxiliaryOverlayLayout(tbl, isRushCash).stakes;
+      // The badge is its own window: hide it when another window covers the
+      // plaque even if the RNG spot of the same table is still uncovered.
+      entry.stakesCovered = rectCovered({ x: stakesX, y: stakesY, width: stakesWidth, height: stakesPanelHeight },
+        lastFrameBlockers.get(win.id));
       
       const currentStakesBounds = entry.stakesBw.getBounds();
       if (currentStakesBounds.x !== stakesX || currentStakesBounds.y !== stakesY ||
@@ -1489,8 +1497,8 @@ function updateOverlayPosition(win, occlusionMap = lastOcclusionMap) {
         try { entry.bw.setAlwaysOnTop(true, "screen-saver"); } catch { try { entry.bw.setAlwaysOnTop(true); } catch {} }
         try { entry.bw.moveTop(); } catch {}
         if (entry.stakesBw && !entry.stakesBw.isDestroyed()) {
-          if (!entry.stakesBadgeValid) {
-            entry.stakesBw.hide();
+          if (!entry.stakesBadgeValid || entry.stakesCovered) {
+            if (entry.stakesBw.isVisible?.() !== false) entry.stakesBw.hide();
           } else {
             if (entry.stakesBw.isVisible?.() === false) entry.stakesBw.showInactive();
             // Electron's moveTop() also shows a hidden window on Windows.
@@ -1617,7 +1625,7 @@ function createSharedClock(entries) {
   sharedClockProgrammaticBounds=bounds;workspaceClockManual=false;
   const bw=new BrowserWindow({...bounds,frame:false,transparent:true,backgroundColor:'#00000000',
     resizable:false,alwaysOnTop:true,focusable:true,skipTaskbar:true,hasShadow:false,show:false,
-    minimizable:false,maximizable:false,thickFrame:false,
+    minimizable:false,maximizable:false,thickFrame:false,roundedCorners:false,
     webPreferences:{preload:path.join(app.getAppPath(),'src','clock-preload.cjs'),contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
   sharedClockWindow=bw;sharedClockReady=false;
   if(workspacePlan?.layout==='automatic-count-grid')bw.webContents.setZoomFactor(Math.min((clockPhysical?.width||324)/324,(clockPhysical?.height||192)/192)/(workspacePlan.scaleFactor||1));
@@ -2236,6 +2244,7 @@ function openIntervalSelector() {
     alwaysOnTop: true,
     skipTaskbar: true,
     frame: false,
+    roundedCorners: false,
     transparent: true,
     backgroundColor: "#00000000",
     webPreferences: {
@@ -2722,7 +2731,7 @@ function buildMenu() {
               const canShow = isVisible && activeAllowed && entry.isOccluded !== true;
               if (!isMinimized && canShow) {
                 entry.bw.showInactive();
-                if (entry.stakesBw && !entry.stakesBw.isDestroyed()) entry.stakesBw.showInactive();
+                if (entry.stakesBw && !entry.stakesBw.isDestroyed() && !entry.stakesCovered) entry.stakesBw.showInactive();
                 if (entry.clockBw && !entry.clockBw.isDestroyed()) entry.clockBw.showInactive();
                 try { updateStakeFrame(entry,getTableBounds(win)); } catch {}
               } else if (!activeAllowed) {
@@ -2844,7 +2853,7 @@ function registerShortcuts() {
               
               if (!isMinimized && canShow) {
                 entry.bw.showInactive();
-                if (entry.stakesBw && !entry.stakesBw.isDestroyed()) entry.stakesBw.showInactive();
+                if (entry.stakesBw && !entry.stakesBw.isDestroyed() && !entry.stakesCovered) entry.stakesBw.showInactive();
                 if (entry.clockBw && !entry.clockBw.isDestroyed()) entry.clockBw.showInactive();
                 try { updateStakeFrame(entry,getTableBounds(win)); } catch {}
                 console.log(`[ALT+H] ✅ Showed overlay for table ${id}`);

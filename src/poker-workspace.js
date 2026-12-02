@@ -80,12 +80,26 @@ function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale){
       break;
     }
   }
-  const docked=Object.keys(slots).length,regions=[right,bottom].filter(r=>r.width>0&&r.height>0);
+  const regions=[right,bottom].filter(r=>r.width>0&&r.height>0);
+  // The hand history replayer still gets a fixed home when no band holds it:
+  // over the right table column, top-aligned, so it leaves the free bands to
+  // GridRoll's clock and focus panel and covers only the top of the tables
+  // below it, never their action buttons.
+  let replayOverTables=false;
+  if(!slots.replay){
+    const r=size.replay;
+    if(r.width<=work.width&&r.height<=work.height){
+      slots.replay={x:Math.max(work.x,work.x+width-r.width),y:work.y,...r};
+      replayOverTables=true;
+    }
+  }
+  const docked=Object.keys(slots).length-(replayOverTables?1:0);
   return {mode:'full',scaleFactor:scale,tableArea:{x:work.x,y:work.y,width,height},tableRects:tableRects.slice(0,count),
     grid,dock:'mixed',utilities:regions[0]||null,slots,utilityRegions:regions,fixedTableSize:{...cell},
-    ...(docked<3?{toolsLimited:true}:{}),
-    message:docked<3?`${count} tables at their own size; ${docked?'some':'no'} GG tool windows fit beside them.`:
-      `${count} tables at their own size with all GG tool windows docked.`};
+    ...(docked<3?{toolsLimited:true}:{}),...(replayOverTables?{replayOverTables:true}:{}),
+    message:(docked<3?`${count} tables at their own size; ${docked?'some':'no'} GG tool windows fit beside them.`:
+      `${count} tables at their own size with all GG tool windows docked.`)+
+      (replayOverTables?' The hand history window is docked over the right table column.':'')};
 }
 
 export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={width:560,height:415},tableFixed=null,replayMinimum={width:898,height:700},replayCount=1,preferSixReviewLayout=false,automaticPolicy=false,profile={rows:0,columns:0,gap:0,margin:0}}={}) {

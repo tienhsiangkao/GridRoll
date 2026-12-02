@@ -50,6 +50,16 @@ All notable changes to GridRoll are listed here. The format follows
   builds too. The font was only reachable from a source checkout, so packaged
   apps used it only if Digital-7 happened to be installed on the system
   (all platforms).
+- macOS: stake plaques and table frames are drawn with square, unclipped
+  corners. macOS rounded the corners of GridRoll's frameless overlay windows,
+  which cut the plaque's top border and the frame's corners.
+- A stake plaque now hides while another window (for example GG's hand
+  history window) covers it, like the RNG number and frame already did. It
+  used to follow the RNG number and could stay on top of the covering window
+  (all platforms).
+- macOS: GG's hand history window gets a fixed place even when four tables at
+  their own size leave no free space for it: over the right table column,
+  top-aligned, clear of the clock and focus panel. Lock layout keeps it there.
 - macOS: overlays now show on tables that are in front. The window list was
   read in the wrong order, so tables counted as covered (numbers hidden) while
   their stake frames could draw over windows that were actually on top.

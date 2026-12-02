@@ -12,6 +12,12 @@ export function findVisibleOverlayRect(table, preferred, blockers) {
   return blockers.some((bounds) => overlaps(bounds, anchored)) ? null : anchored;
 }
 
+// True when any window above the table overlaps `rect` (an overlay that is
+// always on top would otherwise draw over the covering window).
+export function rectCovered(rect, blockers = []) {
+  return !!rect && (blockers || []).some((bounds) => overlaps(bounds, rect));
+}
+
 export function computeOverlayPlacement(windows, { ignoreIds = new Set(), canonicalIdById = new Map(), getBounds, getOverlayRect, getDisplayState = () => ({}) }) {
   const result = new Map(), placements = new Map(), blockersById = new Map(), above = [];
   for (const win of windows || []) {

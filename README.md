@@ -34,7 +34,8 @@ tables into the layout at the size you give them (drag a table's corner to
 resize it). Tables are packed into the top-left of the screen and the space
 left over goes to GG's notes, hand replay and Bankroll Challenge windows, then
 GridRoll's clock and session focus panel, whichever fit. Smaller tables leave
-room for more. Everything else works as on Windows.
+room for more. When no free space holds the hand history window, it is docked
+over the right table column, top-aligned. Everything else works as on Windows.
 
 ### Hotkeys
 

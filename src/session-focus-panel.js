@@ -23,7 +23,7 @@ export class SessionFocusPanel{
   this.ready=false;this.lastState='';this.zoom=null;
   const win=new this.BrowserWindow({...rect,title:'GridRoll Focus',frame:false,transparent:true,backgroundColor:'#00000000',
    resizable:false,alwaysOnTop:true,focusable:true,skipTaskbar:true,hasShadow:false,show:false,
-   minimizable:false,maximizable:false,thickFrame:false,
+   minimizable:false,maximizable:false,thickFrame:false,roundedCorners:false,
    webPreferences:{preload:path.join(this.root,'src','session-focus-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
   this.window=win;win.setAlwaysOnTop(true,'screen-saver');
   win.webContents.setWindowOpenHandler?.(()=>({action:'deny'}));
