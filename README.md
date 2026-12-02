@@ -47,7 +47,11 @@ the largest four tables that leave the notes and hand history docked, and
 makes it GG's current layout, with GG's layout mode set to it, so tables GG
 opens next go straight into its slots. Tables already open move when you pick
 "GridRoll" from the layout button (top right of a table). If you later pick
-Tile or Cascade there, GridRoll leaves that choice alone. GG's file as it was is kept
+Tile or Cascade there, GridRoll leaves that choice alone. After a resolution
+change GridRoll redoes the layout for the new screen the next time GG is
+closed (at 3456×2234, for example: four 1275×908 tables in a 2×2 grid with the
+notes, hand history and Bankroll Challenge in the column on the right). GG's
+hand history window stays 898×700: GG fixes its size on macOS as on Windows. GG's file as it was is kept
 next to it as `.custom_layout.gridroll-backup`.
 Everything else works as on Windows.
 

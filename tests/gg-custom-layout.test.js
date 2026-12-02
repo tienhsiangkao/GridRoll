@@ -138,3 +138,34 @@ test('a layout written before modes were set gets the mode once', () => {
   assert.equal(JSON.parse(fs.readFileSync(bounds, 'utf8'))['(x=0, y=0, w=2056, h=1329)'].mode.value, 'CUSTOM_LAYOUT');
   assert.deepEqual(syncGgCustomLayout({ work, screenBounds, files: [file], running: () => false }), []);
 });
+
+test('a screen GG lists only later (a new resolution) gets the mode once, then the user choice stays', () => {
+  const file = tmpFile(fresh());
+  const bounds = path.join(path.dirname(file), '.windowBounds');
+  const small = { x: 0, y: 0, width: 2056, height: 1329 }, native = { x: 0, y: 0, width: 3456, height: 2234 };
+  const nativeWork = { x: 0, y: 65, width: 3456, height: 2169 };
+  fs.writeFileSync(bounds, JSON.stringify({ '(x=0, y=0, w=2056, h=1329)': { mode: { value: 'DEFAULT' } } }));
+  assert.equal(syncGgCustomLayout({ work: nativeWork, screenBounds: native, files: [file], running: () => false })[0].customMode, false, 'GG has not seen this screen yet');
+  // GG runs at the new resolution and lists the screen.
+  const listed = JSON.parse(fs.readFileSync(bounds, 'utf8'));
+  listed['(x=0, y=0, w=3456, h=2234)'] = { mode: { value: 'DEFAULT' } };
+  fs.writeFileSync(bounds, JSON.stringify(listed));
+  const [later] = syncGgCustomLayout({ work: nativeWork, screenBounds: native, files: [file], running: () => false });
+  assert.equal(later.changed, false);
+  assert.equal(later.customMode, true);
+  const after = JSON.parse(fs.readFileSync(bounds, 'utf8'));
+  assert.equal(after['(x=0, y=0, w=3456, h=2234)'].mode.value, 'CUSTOM_LAYOUT');
+  assert.equal(after['(x=0, y=0, w=2056, h=1329)'].mode.value, 'DEFAULT', 'other screens untouched');
+  after['(x=0, y=0, w=3456, h=2234)'].mode = { value: 'TILE' };
+  fs.writeFileSync(bounds, JSON.stringify(after));
+  assert.deepEqual(syncGgCustomLayout({ work: nativeWork, screenBounds: native, files: [file], running: () => false }), []);
+  assert.equal(JSON.parse(fs.readFileSync(bounds, 'utf8'))['(x=0, y=0, w=3456, h=2234)'].mode.value, 'TILE');
+  void small;
+});
+
+test('native 3456×2234 screen: four 1275×908 tables in a 2×2 grid, tools in the column on the right', () => {
+  const nativeWork = { x: 0, y: 65, width: 3456, height: 2169 };
+  assert.deepEqual(gridRollTableRects(nativeWork, 4), [
+    { x: 0, y: 65, width: 1275, height: 908 }, { x: 0, y: 973, width: 1275, height: 908 },
+    { x: 1275, y: 65, width: 1275, height: 908 }, { x: 1275, y: 973, width: 1275, height: 908 }]);
+});
