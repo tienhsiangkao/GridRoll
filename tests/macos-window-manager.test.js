@@ -171,3 +171,12 @@ test('a table keeps its title when an Accessibility read times out after a move'
   native.title=read;native.title=()=>'Rush & Cash - $0.25 / $0.50';now.advance(5000);
   assert.equal(table.getTitle(),'Rush & Cash - $0.25 / $0.50','a successful read still updates it');
 });
+
+test('window order comes from the on-screen list, with off-screen windows after it',async()=>{
+  // Live: the all-windows query listed Finder above GG tables that were in
+  // front of it, so every overlay was hidden as covered.
+  const {mergeWindowLists}=await import('../src/macos-native.js');
+  const onscreen=[{id:4891,owner:'Claude'},{id:5760,owner:'GG'},{id:6019,owner:'Finder'}];
+  const all=[{id:6019,owner:'Finder'},{id:5760,owner:'GG'},{id:5790,owner:'GG minimized'},{id:4891,owner:'Claude'}];
+  assert.deepEqual(mergeWindowLists(onscreen,all).map(w=>w.id),[4891,5760,6019,5790]);
+});

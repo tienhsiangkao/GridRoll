@@ -38,6 +38,9 @@ All notable changes to GridRoll are listed here. The format follows
   cancelled by GridRoll's overlays, which cannot be closed one by one.
 - macOS: overlays are no longer dropped and rebuilt right after tables are
   arranged, when GGPoker is briefly too busy to report a table's title.
+- macOS: overlays now show on tables that are in front. The window list was
+  read in the wrong order, so tables counted as covered (numbers hidden) while
+  their stake frames could draw over windows that were actually on top.
 
 ### Documentation
 - `DEVELOPMENT.md`: results of the first run on a Mac, plus two macOS setup

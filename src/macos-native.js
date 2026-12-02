@@ -9,7 +9,19 @@ import koffi from 'koffi';
 const FRAMEWORKS = '/System/Library/Frameworks';
 const UTF8 = 0x08000100;
 const kCFNumberSInt64Type = 4, kCFNumberDoubleType = 13;
-const kCGWindowListOptionAll = 0, kCGWindowListOptionIncludingWindow = 8, kCGWindowListExcludeDesktopElements = 16;
+const kCGWindowListOptionAll = 0, kCGWindowListOptionOnScreenOnly = 1, kCGWindowListOptionIncludingWindow = 8, kCGWindowListExcludeDesktopElements = 16;
+
+/**
+ * Only the on-screen query returns windows in true front-to-back order; the
+ * "all windows" query does not (live: Finder windows were listed above GG
+ * tables that were in front of them, so every table counted as covered and
+ * every overlay was hidden). Occlusion needs the real order, and detection
+ * still needs off-screen windows (minimized, other Spaces), so those follow.
+ */
+export function mergeWindowLists(onscreen, all) {
+  const seen = new Set(onscreen.map((info) => info.id));
+  return [...onscreen, ...all.filter((info) => !seen.has(info.id))];
+}
 const kAXValueCGPointType = 1, kAXValueCGSizeType = 2;
 const kAXErrorSuccess = 0;
 
@@ -145,8 +157,10 @@ function bind() {
     platform: 'darwin',
     isTrusted: () => AXIsProcessTrusted(),
     canReadWindowNames: () => CGPreflightScreenCaptureAccess(),
-    /** Every layer/state, front to back; callers filter. */
-    windowList: () => copyList(kCGWindowListOptionAll | kCGWindowListExcludeDesktopElements, 0),
+    /** Every layer/state: on-screen windows front to back, then off-screen ones; callers filter. */
+    windowList: () => mergeWindowLists(
+      copyList(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, 0),
+      copyList(kCGWindowListOptionAll | kCGWindowListExcludeDesktopElements, 0)),
     // The single-window query skips off-screen windows (minimized, other
     // Space); fall back to the full list so they still count as alive.
     windowInfo: (id) => copyList(kCGWindowListOptionIncludingWindow, id).find((info) => info.id === id) ||
