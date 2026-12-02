@@ -284,7 +284,7 @@ async function testAutomatic() {
     await waitUntil(async () => near(await hh.bounds(), withHh.slots.replay, 1), 'Hand history did not move into its free slot');
   } else {
     if (!near(await hh.bounds(), hhStart, 1)) throw new Error(`Hand history was moved without a free slot to ${JSON.stringify(await hh.bounds())}`);
-    if (!/px wide/.test(withHh.message || '')) throw new Error(`Plan does not say how to make room for the hand history (${withHh.message})`);
+    if (!/Largest table size .*\d+×\d+ px/.test(withHh.message || '')) throw new Error(`Plan does not say how to make room for the hand history (${withHh.message})`);
   }
   if (JSON.stringify(await all(tables)) !== JSON.stringify(settled)) throw new Error('Opening the hand history moved tables');
   pass(withHh.slots?.replay ? 'the hand history window docks into free space' :
@@ -325,7 +325,7 @@ async function testAutomatic() {
   else { await sleep(2500); if (!near(await notes.bounds(), notesStart, 1)) throw new Error('Notes window was moved although the plan has no room for it'); }
   if (JSON.stringify(await all(smallTables)) !== JSON.stringify(smallSettled)) throw new Error('Docking tools moved tables');
   await checkLayout(smallTables, smallTables.map(() => small), 'tables with docked tools');
-  pass(`at ${small.width} px wide the hand history${plan().slots.notes ? ' and notes' : ''} dock beside the tables, snap back when dragged and never move a table`);
+  pass(`at the largest size the plan names (${small.width}×${small.height}, ${plan().grid.columns}+ columns) the hand history${plan().slots.notes ? ' and notes' : ''} dock beside the tables, snap back when dragged and never move a table; the clock and focus panel fit, shrunk if needed`);
 
   // Count changes reflow from the current count only.
   const extra = [];

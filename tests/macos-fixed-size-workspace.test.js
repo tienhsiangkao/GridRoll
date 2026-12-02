@@ -5,34 +5,70 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calculatePokerWorkspace,classifyPokerUtility} from '../src/poker-workspace.js';
 import {AutomaticPokerWorkspace} from '../src/automatic-poker-workspace.js';
-import {ownedPanelLayout} from '../src/owned-panel-layout.js';
+import {ownedPanelLayout,panelZoom} from '../src/owned-panel-layout.js';
 
 const GG='/Users/me/Library/Application Support/com.nsuslab.ncf.launcher.live.mbp/Loader/GG扑克.app/Contents/MacOS/GGnet';
 const work={x:0,y:39,width:2056,height:1290};
 const hit=(a,b)=>a.x<b.x+b.width&&b.x<a.x+a.width&&a.y<b.y+b.height&&b.y<a.y+a.height;
 const inside=(a,b)=>a.x>=b.x&&a.y>=b.y&&a.x+a.width<=b.x+b.width&&a.y+a.height<=b.y+b.height;
 
-test('fixed 850×615 tables keep their size top-left, leaving the right band for the clock and focus panel',()=>{
-  const plan=calculatePokerWorkspace(work,4,{tableMinimum:{width:850,height:615},tableFixed:{width:850,height:615},automaticPolicy:true});
+const disjoint=(rects)=>{
+  for(const r of rects)assert.ok(inside(r,work),JSON.stringify(r));
+  for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++)assert.ok(!hit(rects[i],rects[j]),`${JSON.stringify(rects[i])} overlaps ${JSON.stringify(rects[j])}`);
+};
+const fixed=(count,width,height)=>calculatePokerWorkspace(work,count,{tableMinimum:{width,height},tableFixed:{width,height},automaticPolicy:true});
+
+test('fixed 850×615 tables keep their size top-left and the plan names the largest size that docks the tools',()=>{
+  const plan=fixed(4,850,615);
   assert.equal(plan.mode,'full');
   assert.deepEqual(plan.tableRects,[{x:0,y:39,width:850,height:615},{x:0,y:654,width:850,height:615},
     {x:850,y:39,width:850,height:615},{x:850,y:654,width:850,height:615}]);
   assert.deepEqual(plan.slots,{},'GG notes (404 wide) cannot fit the 348 px band');
   // Live: docking the 898×700 hand history window over a table column hid a
   // whole table. Tool windows never cover tables; the plan names the table
-  // width at which the hand history window docks instead.
-  assert.equal(plan.replayFitsAtTableWidth,575);
-  assert.match(plan.message,/575 px wide/);
-  const smaller=calculatePokerWorkspace(work,4,{tableMinimum:{width:575,height:416},tableFixed:{width:575,height:416},automaticPolicy:true});
-  assert.ok(smaller.slots.replay,'at the hinted width the hand history window docks');
-  for(const t of smaller.tableRects)assert.ok(!hit(t,smaller.slots.replay));
+  // size at which the hand history window docks instead.
+  assert.equal(plan.replayFitsAtTableWidth,685);
+  assert.deepEqual(plan.largestTableSize,{width:685,height:496});
+  assert.match(plan.message,/685×496 px/);
   assert.equal(plan.toolsLimited,true);
   const panels=ownedPanelLayout(work,{tables:plan.tableRects,slots:plan.slots});
   assert.ok(panels.clock&&panels.focus,'clock and focus panel both fit beside the tables');
-  for(const r of [panels.clock,panels.focus]){
-    assert.ok(inside(r,work));
-    for(const t of plan.tableRects)assert.ok(!hit(r,t));
-  }
+  disjoint([...plan.tableRects,panels.clock,panels.focus]);
+});
+
+test('four tables as large as possible: three on top, one below, notes and hand history beside it, compact clock and focus under it',()=>{
+  // The user's choice: tables as big as possible with the hand history docked;
+  // the clock and focus panel may shrink. 2×2 would cap tables at 575 px.
+  const plan=fixed(4,685,501);
+  assert.equal(plan.mode,'full');
+  assert.deepEqual(plan.tableRects.map(r=>[r.x,r.y]),[[0,39],[0,540],[685,39],[1370,39]],'left column first, then the top row');
+  assert.ok(plan.tableRects.every(r=>r.width===685&&r.height===501),'never resized');
+  assert.deepEqual(plan.slots.notes,{x:693,y:548,width:404,height:582});
+  assert.deepEqual(plan.slots.replay,{x:1105,y:548,width:898,height:700});
+  assert.equal(plan.largestTableSize,undefined,'already the largest size');
+  assert.doesNotMatch(plan.message,/Largest table size/);
+  assert.equal(ownedPanelLayout(work,{tables:plan.tableRects,slots:plan.slots}).focus,null,'the regular focus panel does not fit');
+  const panels=ownedPanelLayout(work,{tables:plan.tableRects,slots:plan.slots,compact:true});
+  assert.ok(panels.clock&&panels.focus,'compact clock and focus fit');
+  assert.ok(panelZoom('focus',panels.focus)>=0.6&&panelZoom('focus',panels.focus)<1);
+  assert.equal(panelZoom('clock',panels.clock),1);
+  disjoint([...plan.tableRects,...Object.values(plan.slots),panels.clock,panels.focus]);
+  // One pixel wider and three no longer fit across the screen.
+  assert.equal(fixed(4,686,502).slots.replay,undefined);
+});
+
+test('smaller tables keep the 2×2 grid and say they can grow',()=>{
+  const plan=fixed(4,561,416);
+  assert.deepEqual(plan.tableRects.map(r=>[r.x,r.y]),[[0,39],[0,455],[561,39],[561,455]]);
+  assert.deepEqual(Object.keys(plan.slots).sort(),['notes','replay']);
+  assert.deepEqual(plan.largestTableSize,{width:685,height:508});
+  assert.match(plan.message,/685×508 px/);
+});
+
+test('regular panel sizes are unchanged without compact, and zoom is 1 at regular sizes',()=>{
+  assert.equal(panelZoom('focus',{width:280,height:340}),1);
+  assert.equal(panelZoom('clock',{width:520,height:308}),1);
+  assert.equal(panelZoom('focus',{width:224,height:272}),0.8);
 });
 
 test('smaller fixed tables dock the GG tools that fit, never overlapping tables',()=>{

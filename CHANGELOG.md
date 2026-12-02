@@ -35,6 +35,13 @@ All notable changes to GridRoll are listed here. The format follows
   from Poker RNG's `poker-rng-overlays` folder. On first start the prototype's
   `settings.json` is copied in once; the prototype's own file is never
   modified. Windows keeps using `poker-rng-overlays` as before.
+- macOS Automatic workspace, tables as large as possible: GridRoll tries each
+  arrangement of the tables (the 2×2 grid, three on top and one below, ...)
+  and uses the one that docks the most important tools. The layout message
+  names the largest table size that still docks GG's notes and hand history
+  with room for the clock and focus panel: on a 14" MacBook Pro four tables
+  can be 685 px wide (three on top, one below) instead of 575 px (2×2). The
+  clock and focus panel shrink, down to 60%, when that is all the room left.
 - macOS Automatic workspace: tables keep their own size, packed top-left, and
   the free space goes to GG's notes, hand replay and Bankroll Challenge windows
   (whichever fit, docked in that order), then GridRoll's clock and session
@@ -66,8 +73,7 @@ All notable changes to GridRoll are listed here. The format follows
   (all platforms).
 - macOS: GG tool windows are never docked over a table. When tables at their
   own size leave no room for the hand history window, it stays where you put
-  it and the layout message says how wide tables must be for it to dock
-  (575 px for four tables on a 14" MacBook Pro screen).
+  it and the layout message names the table size at which it docks.
 - macOS: when more or larger tables take a docked tool's slot, the tool goes
   back to where it was before GridRoll docked it instead of staying over a
   table (unless you have moved it since). Tool windows that macOS briefly

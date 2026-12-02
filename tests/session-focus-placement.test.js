@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {sessionFocusRect} from '../src/session-focus-layout.js';
-import {ownedPanelLayout} from '../src/owned-panel-layout.js';
+import {ownedPanelLayout,panelZoom} from '../src/owned-panel-layout.js';
 import {calculatePokerWorkspace} from '../src/poker-workspace.js';
 const source=fs.readFileSync(new URL('../main.js',import.meta.url),'utf8');
 const work={x:0,y:0,width:3840,height:2112};
@@ -14,7 +14,7 @@ test('retained unmatched tables and a dragged shared clock remain actual placeme
   const win={id:42,processId:7,path:'C:/GGnet.exe'};
   const context=vm.createContext({liveTest:null,workspacePlan:plan,settings:{workspace:{enabled:true},overlays:{clockEnabled:true},comfort:{clockMode:'shared'}},
    tableLayoutManager:{getMonitorDescriptors:()=>[]},workspaceManager:{bindings:new Map()},workspaceAdapter:{visible:()=>true,bounds:()=>initial,inspect:()=>({})},
-   workspaceClockManual:role==='clock',normalizeSessionFocus:()=>({enabled:true}),ownedPanelLayout,
+   workspaceClockManual:role==='clock',normalizeSessionFocus:()=>({enabled:true}),ownedPanelLayout,panelZoom,
    isGgProcess:()=>true,classifyPokerUtility:()=>null,sessionFocusRect,sessionFocusContext:null,sessionFocusPlacementKey:'',
    overlays:new Map(role==='retained'?[[42,{tableWin:win}]]:[]),pokerWorkspace:{reservations:role==='retained'?[{id:42,pid:7}]:[]},
    sharedClockWindow:role==='clock'?{isDestroyed:()=>false,isVisible:()=>true,getBounds:()=>initial}:null,

@@ -31,12 +31,15 @@ CoinPoker, on Windows and macOS.
 
 On macOS, GGPoker does not let other apps resize its tables, so GridRoll moves
 tables into the layout at the size you give them (drag a table's corner to
-resize it). Tables are packed into the top-left of the screen and the space
-left over goes to GG's notes, hand replay and Bankroll Challenge windows, then
-GridRoll's clock and session focus panel, whichever fit. Smaller tables leave
-room for more. Tool windows never cover a table: if the hand history window
-has no room, it stays where you put it, and the layout message says how wide
-tables must be for it to dock. Everything else works as on Windows.
+resize it). Tables are packed into the top-left of the screen in whichever
+arrangement leaves the most room (four tables, for example, as a 2×2 grid or
+as three on top and one below), and the space left over goes to GG's notes,
+hand replay and Bankroll Challenge windows, then GridRoll's clock and session
+focus panel, which shrink if needed. Tool windows never cover a table: if the
+hand history window has no room, it stays where you put it. The layout
+message in Settings names the largest table size that keeps the notes and
+hand history docked (685×496 for four tables on a 14" MacBook Pro screen).
+Everything else works as on Windows.
 
 ### Hotkeys
 

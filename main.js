@@ -5,7 +5,7 @@ import { normalizeComfort, SessionComfort, sharedClockRect, defaultClockPosition
 import {buildSessionTrayItems} from './src/session-tray-menu.js';
 import {normalizeSessionFocus,saveSessionFocusPatch} from './src/session-focus.js';
 import {sessionFocusRect} from './src/session-focus-layout.js';
-import {ownedPanelLayout} from './src/owned-panel-layout.js';
+import {ownedPanelLayout,panelZoom} from './src/owned-panel-layout.js';
 import {SessionFocusPanel} from './src/session-focus-panel.js';
 import {isGgProcess,classifyPokerUtility} from './src/poker-workspace.js';
 import {LayoutStabilityJournal} from './src/layout-stability.js';
@@ -1805,9 +1805,9 @@ function updateSessionFocusContext(windows,tables){
     const clockEnabled=settings.overlays.clockEnabled!==false&&settings.comfort.clockMode==='shared';
     const key=JSON.stringify([work,context,fixedClock,focusEnabled,clockEnabled]);
     if(key!==sessionFocusPlacementKey){
-      const adaptive=workspacePlan.layout==='automatic-count-grid'?ownedPanelLayout(work,{...context,fixedClock,focusEnabled,clockEnabled}):null;
+      const adaptive=workspacePlan.layout==='automatic-count-grid'?ownedPanelLayout(work,{...context,fixedClock,focusEnabled,clockEnabled,compact:!!workspacePlan.fixedTableSize}):null;
       const physical=adaptive?adaptive.focus:sessionFocusRect(work,context);
-      sessionFocusContext={rect:physical?screen.screenToDipRect(null,physical):null,clockRect:adaptive?.clock||null,clockUnavailable:!!adaptive&&clockEnabled&&!adaptive.clock,zoom:adaptive?1/(workspacePlan.scaleFactor||1):1};sessionFocusPlacementKey=key;
+      sessionFocusContext={rect:physical?screen.screenToDipRect(null,physical):null,clockRect:adaptive?.clock||null,clockUnavailable:!!adaptive&&clockEnabled&&!adaptive.clock,zoom:adaptive?panelZoom('focus',adaptive.focus)/(workspacePlan.scaleFactor||1):1};sessionFocusPlacementKey=key;
     }
   }catch{sessionFocusContext=null;sessionFocusPlacementKey='';}
 }

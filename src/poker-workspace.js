@@ -1,6 +1,7 @@
 import {calculateTileRects,normalizeLayoutProfile} from './table-layout.js';
 import {utilityDockPartitions} from './workspace-packing.js';
 import {calculateSixShelf} from './six-shelf-layout.js';
+import {ownedPanelLayout,freeRegions} from './owned-panel-layout.js';
 
 export function isGgProcess(win) {
   const processPath=String(win.path||win.processPath||'');
@@ -42,66 +43,96 @@ export function fitPokerUtilitySlot(region,info={},scale=1) {
   return {...region,x:region.x+Math.floor((region.width-size.width)/2),...size};
 }
 
-// macOS: GG tables refuse programmatic resizing, so a plan that resizes them
-// into larger cells leaves no room for anything else. Keep every table at its
-// own (largest) size, put the grid in the top-left of the work area, and dock
-// the GG tools that fit into the free right/bottom bands in priority order.
-// GridRoll's own clock and focus panel then use whatever space is left
-// (owned-panel-layout.js). Returns null when the tables themselves don't fit.
-function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale,hint=true){
-  // Column-first like the regular grid, but only the rows/columns in use:
-  // space a missing table would take is better spent on tools.
-  const grid={rows:Math.min(capacity.rows,count),columns:Math.ceil(count/capacity.rows)};
-  const width=grid.columns*cell.width,height=grid.rows*cell.height;
-  if(width>work.width||height>work.height)return null;
-  const tableRects=[];
-  for(let column=0;column<grid.columns;column++)for(let row=0;row<grid.rows;row++)
-    tableRects.push({x:work.x+column*cell.width,y:work.y+row*cell.height,width:cell.width,height:cell.height});
-  const right={x:work.x+width+gap,y:work.y,width:work.x+work.width-(work.x+width+gap),height:work.height};
-  const bottom={x:work.x,y:work.y+height+gap,width,height:work.y+work.height-(work.y+height+gap)};
-  // Right band fills top-down in columns; bottom band fills left-to-right in rows.
-  const bands=[{region:right,cursor:{x:right.x,y:right.y},span:0,vertical:true},
-    {region:bottom,cursor:{x:bottom.x,y:bottom.y},span:0,vertical:false}];
-  const fits=(r,region)=>r.x+r.width<=region.x+region.width&&r.y+r.height<=region.y+region.height;
-  const slots={};
-  for(const role of ['notes','replay','challenge']){
-    const s=size[role];
-    for(const band of bands){
-      if(band.region.width<=0||band.region.height<=0)continue;
-      let r={x:band.cursor.x,y:band.cursor.y,...s};
-      if(!fits(r,band.region)){
-        r=band.vertical?{x:band.cursor.x+band.span+gap,y:band.region.y,...s}:{x:band.region.x,y:band.cursor.y+band.span+gap,...s};
-        if(!fits(r,band.region))continue;
-        band.span=0;
-      }
-      slots[role]=r;
-      if(band.vertical){band.cursor={x:r.x,y:r.y+r.height+gap};band.span=Math.max(band.span,r.width);}
-      else{band.cursor={x:r.x+r.width+gap,y:r.y};band.span=Math.max(band.span,r.height);}
-      break;
-    }
+// macOS: GG tables refuse programmatic resizing, so plans keep every table at
+// its own (largest) size and look for the arrangement of those tables that
+// leaves the best room for the tools: the regular top-left grid, or rows of a
+// given length (four tables as three on top and one below, for example). GG
+// tools dock in free space in priority order (notes, hand history,
+// challenge) and never cover a table; GridRoll's clock and focus panel take
+// what is left, shrinking if needed (owned-panel-layout.js, compact).
+const TOOL_PRIORITY=['notes','replay','challenge'];
+function fixedArrangements(work,count,capacity,cell){
+  const out=[],seen=new Set();
+  const add=(rects)=>{
+    const key=JSON.stringify(rects);if(seen.has(key))return;seen.add(key);
+    const width=Math.max(...rects.map(r=>r.x+r.width))-work.x,height=Math.max(...rects.map(r=>r.y+r.height))-work.y;
+    if(width<=work.width&&height<=work.height)out.push({rects,width,height});
+  };
+  // The regular grid first: on a tie it keeps today's arrangement.
+  const rows=Math.min(capacity.rows,count),columns=Math.ceil(count/rows),grid=[];
+  for(let column=0;column<columns;column++)for(let row=0;row<rows;row++)
+    grid.push({x:work.x+column*cell.width,y:work.y+row*cell.height,width:cell.width,height:cell.height});
+  add(grid.slice(0,count));
+  for(let perRow=count;perRow>=1;perRow--){
+    if(perRow*cell.width>work.width||Math.ceil(count/perRow)*cell.height>work.height)continue;
+    const rects=[];
+    for(let i=0;i<count;i++)rects.push({x:work.x+(i%perRow)*cell.width,y:work.y+Math.floor(i/perRow)*cell.height,width:cell.width,height:cell.height});
+    // Slots are handed out left column first, top to bottom (stake order).
+    add(rects.sort((a,b)=>a.x-b.x||a.y-b.y));
   }
-  const regions=[right,bottom].filter(r=>r.width>0&&r.height>0);
-  // A tool window never covers a table. GridRoll cannot shrink GG tables on
-  // macOS, so when the hand history window has no room it stays where the user
-  // puts it, and the plan says which table width would make room for it.
-  const docked=Object.keys(slots).length;
-  const replayFitsAt=slots.replay||!hint?null:replayDockingWidth(work,count,capacity,cell,size,gap);
-  return {mode:'full',scaleFactor:scale,tableArea:{x:work.x,y:work.y,width,height},tableRects:tableRects.slice(0,count),
-    grid,dock:'mixed',utilities:regions[0]||null,slots,utilityRegions:regions,fixedTableSize:{...cell},
-    ...(docked<3?{toolsLimited:true}:{}),...(replayFitsAt?{replayFitsAtTableWidth:replayFitsAt}:{}),
-    message:(docked<3?`${count} tables at their own size; ${docked?'some':'no'} GG tool windows fit beside them.`:
-      `${count} tables at their own size with all GG tool windows docked.`)+
-      (replayFitsAt?` The hand history window docks once tables are ${replayFitsAt} px wide or less (drag a table's corner).`:'')};
+  return out;
 }
-
-// Widest table (same proportions) at which the fixed-size plan docks the hand
-// history window beside the tables, or null when no table size does.
-function replayDockingWidth(work,count,capacity,cell,size,gap){
-  for(let width=cell.width-1;width>=200;width--){
-    const smaller={width,height:Math.round(width*cell.height/cell.width)};
-    if(fixedSizeWorkspace(work,count,capacity,smaller,size,gap,1,false)?.slots.replay)return width;
+function dockTools(work,tables,size,gap){
+  let best=null;
+  // Greedy, top-most then left-most free spot; both orders of the two most
+  // important tools are tried so one never blocks the other needlessly.
+  for(const order of [TOOL_PRIORITY,['replay','notes','challenge']]){
+    const slots={},blocks=[...tables];
+    for(const role of order){
+      const s=size[role];
+      const spot=freeRegions(work,blocks,gap).filter(r=>r.width>=s.width&&r.height>=s.height)
+        .map(r=>({x:r.x,y:r.y,width:s.width,height:s.height})).sort((a,b)=>a.y-b.y||a.x-b.x)[0];
+      if(spot){slots[role]=spot;blocks.push(spot);}
+    }
+    const score=TOOL_PRIORITY.reduce((n,role)=>n*2+(slots[role]?1:0),0);
+    if(!best||score>best.score)best={slots,score};
+  }
+  return best.slots;
+}
+const panelsFit=(work,tables,slots,scale)=>{
+  const panels=ownedPanelLayout(work,{tables,slots,scaleFactor:scale,compact:true});
+  return !!panels.focus&&!!panels.clock;
+};
+function bestFixedArrangement(work,count,capacity,cell,size,gap,scale){
+  let best=null;
+  for(const arrangement of fixedArrangements(work,count,capacity,cell)){
+    const slots=dockTools(work,arrangement.rects,size,gap);
+    // Priority: notes, hand history, then room for clock + focus, then challenge.
+    const rank=[slots.notes,slots.replay,null,slots.challenge].map(Boolean);
+    rank[2]=panelsFit(work,arrangement.rects,slots,scale);
+    const score=rank.reduce((n,v)=>n*2+(v?1:0),0);
+    if(!best||score>best.score)best={...arrangement,slots,score};
+  }
+  return best;
+}
+// Largest table size (same proportions) that docks the notes and hand history
+// windows and leaves room for the clock and focus panel, or null.
+function largestFixedTable(work,count,capacity,cell,size,gap,scale){
+  for(let width=work.width;width>=200;width--){
+    const candidate={width,height:Math.round(width*cell.height/cell.width)};
+    if(!fixedArrangements(work,count,capacity,candidate).length)continue;
+    const best=bestFixedArrangement(work,count,capacity,candidate,size,gap,scale);
+    if(best?.slots.notes&&best.slots.replay&&best.score>=0b1110)return candidate;
   }
   return null;
+}
+function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale){
+  const best=bestFixedArrangement(work,count,capacity,cell,size,gap,scale);
+  if(!best)return null;
+  const {rects:tableRects,slots,width,height}=best;
+  const regions=freeRegions(work,[...tableRects,...Object.values(slots)],gap);
+  const largest=largestFixedTable(work,count,capacity,cell,size,gap,scale);
+  const resize=largest&&Math.abs(largest.width-cell.width)>2?largest:null;
+  const docked=Object.keys(slots).length;
+  const columns=new Set(tableRects.map(r=>r.x)).size,rows=new Set(tableRects.map(r=>r.y)).size;
+  return {mode:'full',scaleFactor:scale,tableArea:{x:work.x,y:work.y,width,height},tableRects,
+    grid:{rows,columns},dock:'mixed',utilities:regions[0]||null,slots,utilityRegions:regions,fixedTableSize:{...cell},
+    ...(docked<3?{toolsLimited:true}:{}),
+    ...(resize?{largestTableSize:resize}:{}),
+    ...(!slots.replay&&largest?{replayFitsAtTableWidth:largest.width}:{}),
+    message:(docked<3?`${count} tables at their own size; ${docked?'some':'no'} GG tool windows fit beside them.`:
+      `${count} tables at their own size with all GG tool windows docked.`)+
+      (resize?` Largest table size that keeps the hand history and notes docked: ${resize.width}×${resize.height} px (drag a table's corner).`:'')};
 }
 
 export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={width:560,height:415},tableFixed=null,replayMinimum={width:898,height:700},replayCount=1,preferSixReviewLayout=false,automaticPolicy=false,profile={rows:0,columns:0,gap:0,margin:0}}={}) {
