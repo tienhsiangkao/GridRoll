@@ -51,9 +51,10 @@ export class AutomaticPokerWorkspace {
    // macOS: GG sizes its tables from GridRoll's GG layouts, one per bracket.
    // When tables open past the current layout's slots they come up at GG's
    // own size; the message names the GG layout that sizes them all.
-   const pick=`pick "${tableBracket(this.#owners.size)?.name||'GridRoll'}" from the layout button at the top right of a GG table so GG sizes them all`;
+   const layout=tableBracket(this.#owners.size)?.name;
+   const pick=layout?`pick "${layout}" from the layout button at the top right of a GG table so GG sizes them all`:'drag table corners so they match';
    if(mismatched&&this.#plan.mode==='full')this.#plan={...this.#plan,mixedTableSizes:true,
-    message:`Tables are different sizes: ${pick} (or drag table corners so they match; largest is ${Math.round(fixed.width)}×${Math.round(fixed.height)}). ${this.#plan.message}`};
+    message:`Tables are different sizes: ${pick} (${layout?'or drag table corners so they match; ':''}largest is ${Math.round(fixed.width)}×${Math.round(fixed.height)}). ${this.#plan.message}`};
    else if(fixed&&this.#plan.mode!=='full')this.#plan={...this.#plan,...(mismatched?{mixedTableSizes:true}:{}),
     message:`${this.#owners.size} tables do not fit at ${Math.round(fixed.width)}×${Math.round(fixed.height)}${mismatched?' (the largest open table)':''}: ${pick}. Tables stay where they are until then.`};
    this.#planKey=signature;

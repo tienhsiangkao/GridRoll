@@ -6,17 +6,17 @@
 // Format, from GG's CustomLayoutItem/CustomLayoutSlot code: each slot is
 // { screen, fx, fy, fw, fh, focus }, where fx..fh are fractions of that
 // screen's visible bounds (the work area) and GG rounds back to pixels.
-// GridRoll keeps one layout per table bracket (1-4, 5-6, 7-9, 10-12, as the
-// Windows automatic grids) in empty slots or slots it wrote before, never in
+// GridRoll keeps one layout per table count the user plays (4, 6, 8 and 9;
+// GG keeps at most four) in empty slots or slots it wrote before, never in
 // a layout the user made, and only while GG is not running: GG rewrites the
 // whole file from memory when it saves a layout. GG switches layouts only
 // from its own windows (the layout button or GG hotkeys), so crossing a
-// bracket takes one pick there; within a bracket GG fills slots by itself.
+// layout takes one pick there; within a layout GG fills slots by itself.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { calculatePokerWorkspace, tableBracket, ggTableHeight } from './poker-workspace.js';
+import { calculatePokerWorkspace, tableBracket, ggTableHeight, GG_LAYOUT_COUNTS } from './poker-workspace.js';
 
 export const GRIDROLL_LAYOUT_NAME = 'GridRoll';
 const BRAND_FOLDERS = ['com.nsuslab.ncf.launcher.live.mbp', 'com.nsuslab.ncf.launcher.live.ggpcom'];
@@ -83,12 +83,12 @@ export function gridRollTableRects(work, count = 4) {
 }
 
 const emptyItem = (item) => !item?.name && !(item?.tableBounds?.length);
-const ours = (name) => name === GRIDROLL_LAYOUT_NAME || /^GridRoll \d+-\d+$/.test(String(name || ''));
+const ours = (name) => name === GRIDROLL_LAYOUT_NAME || /^GridRoll \d+(-\d+)?$/.test(String(name || ''));
 
-/** GridRoll's layouts for a work area: one per bracket that fits, smallest first. */
+/** GridRoll's layouts for a work area: one per table count that fits, smallest first. */
 export function gridRollLayouts(work) {
   const layouts = [];
-  for (const last of [4, 6, 9, 12]) {
+  for (const last of GG_LAYOUT_COUNTS) {
     const rects = gridRollTableRects(work, last);
     if (rects) layouts.push({ name: tableBracket(last).name, rects });
   }
@@ -192,14 +192,14 @@ export function ggScreenOrder(displays, target) {
 
 /**
  * Keep GridRoll's layouts in each GG layout file current for this work area
- * and make the bracket of `count` tables the one GG starts with. Does nothing
+ * and make the layout for `count` tables the one GG starts with. Does nothing
  * while GG runs. Returns what it wrote, for the log.
  */
 export function syncGgCustomLayout({ work, screenBounds = null, screen = 0, count = 4, files = ggCustomLayoutFiles(), running = ggRunning } = {}) {
   if (!files.length || running()) return [];
   const layouts = gridRollLayouts(work);
   if (!layouts.length) return [];
-  const current = tableBracket(Math.max(1, Math.min(12, count)))?.name;
+  const current = tableBracket(Math.max(1, Math.min(GG_LAYOUT_COUNTS.at(-1), count)))?.name;
   const written = [];
   for (const file of files) {
     try {

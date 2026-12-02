@@ -39,26 +39,27 @@ focus panel, which shrink if needed. Tool windows never cover a table: if the
 hand history window has no room, it stays where you put it. The layout
 message in Settings names the largest table size that keeps the notes and
 hand history docked (685×501 for four tables on a 14" MacBook Pro screen at macOS does not let other apps resize GG tables, but GG sizes them itself from
-its Custom Layouts. While GG is closed, GridRoll keeps one layout per table
-bracket in GG's free Custom Layout slots (never in one of yours), the same
-brackets as the Windows Automatic layout: **GridRoll 1-4**, **GridRoll 5-6**,
-**GridRoll 7-9** and **GridRoll 10-12**. Each has the largest tables that
-still leave the notes, hand history and Bankroll Challenge docked, for the
-current screen and resolution:
+its Custom Layouts. While GG is closed, GridRoll keeps a layout for 4, 6, 8
+and 9 tables in GG's free Custom Layout slots (never in one of yours; GG has
+four): **GridRoll 4**, **GridRoll 6**, **GridRoll 8** and **GridRoll 9**.
+Each has the largest tables that still leave the notes, hand history and
+Bankroll Challenge docked, for the current screen and resolution:
 
 | Tables | MacBook Pro 16" native (3456×2234) | 4K (3840×2160) |
 |---|---|---|
-| 1-4 | 1275×908, 2×2 | 1467×1041, 2×2 |
-| 5-6 | 1017×730, 2×3 | 992×713, 2×3 |
-| 7-9 | 864×625 | 978×703, 3×3 |
-| 10-12 | 744×542 | 768×558 |
+| 4 | 1275×908, 2×2 | 1467×1041, 2×2 |
+| 6 | 1017×730, 2×3 | 992×713, 2×3 |
+| 8 | 1007×723 | 989×711 |
+| 9 | 864×625 | 978×703, 3×3 |
 
+Fewer tables use the next layout up (5 tables: GridRoll 6); 10 or more
+tables have no layout and open at GG's own size.
 GG fills the current layout's slots in order as tables open, so tables and
-tools keep their places within a bracket. GG starts with the bracket of the
+tools keep their places within a layout. GG starts with the layout for the
 most tables you had in your last GG session. GG switches layouts only from
-its own windows, so when you go past a bracket (a fifth table, say) pick the
-next one from the layout button at the top right of a table; GridRoll's
-layout message names it. GG's layout mode is set to Custom Layout for the
+its own windows, so when the table count goes past the current layout (a
+fifth table, say) pick the next one from the layout button at the top right
+of a table; GridRoll's layout message names it. GG's layout mode is set to Custom Layout for the
 screen once; if you pick Tile or Cascade later, GridRoll leaves that alone.
 GG's files as they were are kept next to them (`*.gridroll-backup`). After a
 resolution or monitor change GridRoll redoes the layouts for the main

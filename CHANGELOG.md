@@ -7,13 +7,13 @@ All notable changes to GridRoll are listed here. The format follows
 ## [Unreleased]
 
 ### Added
-- macOS: GridRoll writes GG Custom Layouts so GG sizes tables itself, one per
-  table bracket as in the Windows Automatic layout (GridRoll 1-4, 5-6, 7-9,
-  10-12), each with the largest tables that keep the notes, hand history and
-  Bankroll Challenge docked on the main display (MacBook or 4K, any
-  resolution). Written into free slots while GG is closed, with GG's layout
-  mode set once and GG's files backed up first. Within a bracket tables and
-  tools keep their places as tables open.
+- macOS: GridRoll writes GG Custom Layouts so GG sizes tables itself:
+  GridRoll 4, 6, 8 and 9 (GG keeps four), each with the largest tables that
+  keep the notes, hand history and Bankroll Challenge docked on the main
+  display (MacBook or 4K, any resolution). Written into free slots while GG
+  is closed, with GG's layout mode set once and GG's files backed up first.
+  Within a layout tables and tools keep their places as tables open; the
+  layout message names the GG layout to pick when the count goes past it.
 - **macOS support (Apple silicon).** GridRoll now runs on macOS with the same
   overlays, stake badges, frames, session tools, layouts and Playing mode as on
   Windows. Tables are found and moved through the Accessibility API, which

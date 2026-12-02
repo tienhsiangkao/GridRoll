@@ -2067,8 +2067,8 @@ function requestTableLayoutApply() {
 
 // macOS: GG tables cannot be resized by other apps, but GG sizes them itself
 // from its Custom Layouts. While GG is closed, keep GridRoll's layouts there
-// (one per table bracket, largest tables that leave the notes and hand
-// history docked) and start GG with the bracket of the most tables used in
+// (for 4, 6, 8 and 9 tables, largest tables that leave the notes and hand
+// history docked) and start GG with the layout for the most tables used in
 // the last GG session.
 let ggLayoutTimer=null;
 function startGgLayoutSync(){

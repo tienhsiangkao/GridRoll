@@ -120,20 +120,21 @@ function largestFixedTable(work,count,capacity,cell,size,gap,scale){
   }
   return null;
 }
-// Automatic grids hold 1–4, 5–6, 7–9 and 10–12 tables, as on Windows. On
-// macOS GridRoll writes one GG Custom Layout per bracket (gg-custom-layout.js)
-// named after it, and GG fills that layout's slots in order as tables open.
-const BRACKETS=[4,6,9,12];
+// macOS: GridRoll writes one GG Custom Layout per table count the user plays
+// (4, 6, 8 and 9 tables; GG keeps at most four layouts), named "GridRoll N".
+// Fewer tables use the next layout up (5 tables: GridRoll 6); GG fills that
+// layout's slots in order as tables open. 10 or more tables have no layout.
+export const GG_LAYOUT_COUNTS=[4,6,8,9];
 export function tableBracket(count){
-  const index=BRACKETS.findIndex(n=>n>=count);
-  if(index<0)return null;
-  return {first:index?BRACKETS[index-1]+1:1,last:BRACKETS[index],name:`GridRoll ${index?BRACKETS[index-1]+1:1}-${BRACKETS[index]}`};
+  const index=GG_LAYOUT_COUNTS.findIndex(n=>n>=count);
+  if(index<0||!(count>=1))return null;
+  return {first:index?GG_LAYOUT_COUNTS[index-1]+1:1,last:GG_LAYOUT_COUNTS[index],name:`GridRoll ${GG_LAYOUT_COUNTS[index]}`};
 }
 function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale){
-  // Plan the whole bracket and fill it in order, so tables and tools keep
-  // their places as tables open and close within it (as on Windows, and as
-  // GG fills the bracket's layout); the empty cells stay free for tables.
-  const full=capacity.rows*capacity.columns;
+  // Plan the whole layout (6 tables for 5, say) and fill it in order, so
+  // tables and tools keep their places as tables open and close within it, as
+  // GG fills the layout's slots; the empty cells stay free for tables.
+  const bracket=tableBracket(count),full=bracket?.last??count;
   let best=null;
   if(full>count){
     const whole=bestFixedArrangement(work,full,capacity,cell,size,gap,scale);
@@ -148,7 +149,6 @@ function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale){
   const resize=largest&&Math.abs(largest.width-cell.width)>2?largest:null;
   const docked=Object.keys(slots).length;
   const columns=new Set(tableRects.map(r=>r.x)).size,rows=new Set(tableRects.map(r=>r.y)).size;
-  const bracket=tableBracket(count);
   return {mode:'full',scaleFactor:scale,tableArea:{x:work.x,y:work.y,width,height},tableRects,
     grid:{rows,columns},dock:'mixed',utilities:regions[0]||null,slots,utilityRegions:regions,fixedTableSize:{...cell},
     ...(bracket?{ggLayoutName:bracket.name}:{}),
@@ -157,7 +157,7 @@ function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale){
     ...(!slots.replay&&largest?{replayFitsAtTableWidth:largest.width}:{}),
     message:(docked<3?`${count} tables at their own size; ${docked?'some':'no'} GG tool windows fit beside them.`:
       `${count} tables at their own size with all GG tool windows docked.`)+
-      (resize?` Largest table size that keeps the hand history and notes docked: ${resize.width}×${resize.height} px (pick "${bracket?.name||'GridRoll'}" from the layout button at the top right of a GG table, or drag a table's corner).`:'')};
+      (resize?` Largest table size that keeps the hand history and notes docked: ${resize.width}×${resize.height} px (${bracket?`pick "${bracket.name}" from the layout button at the top right of a GG table, or drag a table's corner`:"drag a table's corner"}).`:'')};
 }
 
 export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={width:560,height:415},tableFixed=null,replayMinimum={width:898,height:700},replayCount=1,preferSixReviewLayout=false,automaticPolicy=false,profile={rows:0,columns:0,gap:0,margin:0}}={}) {
