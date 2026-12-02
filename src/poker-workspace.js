@@ -48,7 +48,7 @@ export function fitPokerUtilitySlot(region,info={},scale=1) {
 // the GG tools that fit into the free right/bottom bands in priority order.
 // GridRoll's own clock and focus panel then use whatever space is left
 // (owned-panel-layout.js). Returns null when the tables themselves don't fit.
-function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale){
+function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale,hint=true){
   // Column-first like the regular grid, but only the rows/columns in use:
   // space a missing table would take is better spent on tools.
   const grid={rows:Math.min(capacity.rows,count),columns:Math.ceil(count/capacity.rows)};
@@ -81,25 +81,27 @@ function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale){
     }
   }
   const regions=[right,bottom].filter(r=>r.width>0&&r.height>0);
-  // The hand history replayer still gets a fixed home when no band holds it:
-  // over the right table column, top-aligned, so it leaves the free bands to
-  // GridRoll's clock and focus panel and covers only the top of the tables
-  // below it, never their action buttons.
-  let replayOverTables=false;
-  if(!slots.replay){
-    const r=size.replay;
-    if(r.width<=work.width&&r.height<=work.height){
-      slots.replay={x:Math.max(work.x,work.x+width-r.width),y:work.y,...r};
-      replayOverTables=true;
-    }
-  }
-  const docked=Object.keys(slots).length-(replayOverTables?1:0);
+  // A tool window never covers a table. GridRoll cannot shrink GG tables on
+  // macOS, so when the hand history window has no room it stays where the user
+  // puts it, and the plan says which table width would make room for it.
+  const docked=Object.keys(slots).length;
+  const replayFitsAt=slots.replay||!hint?null:replayDockingWidth(work,count,capacity,cell,size,gap);
   return {mode:'full',scaleFactor:scale,tableArea:{x:work.x,y:work.y,width,height},tableRects:tableRects.slice(0,count),
     grid,dock:'mixed',utilities:regions[0]||null,slots,utilityRegions:regions,fixedTableSize:{...cell},
-    ...(docked<3?{toolsLimited:true}:{}),...(replayOverTables?{replayOverTables:true}:{}),
+    ...(docked<3?{toolsLimited:true}:{}),...(replayFitsAt?{replayFitsAtTableWidth:replayFitsAt}:{}),
     message:(docked<3?`${count} tables at their own size; ${docked?'some':'no'} GG tool windows fit beside them.`:
       `${count} tables at their own size with all GG tool windows docked.`)+
-      (replayOverTables?' The hand history window is docked over the right table column.':'')};
+      (replayFitsAt?` The hand history window docks once tables are ${replayFitsAt} px wide or less (drag a table's corner).`:'')};
+}
+
+// Widest table (same proportions) at which the fixed-size plan docks the hand
+// history window beside the tables, or null when no table size does.
+function replayDockingWidth(work,count,capacity,cell,size,gap){
+  for(let width=cell.width-1;width>=200;width--){
+    const smaller={width,height:Math.round(width*cell.height/cell.width)};
+    if(fixedSizeWorkspace(work,count,capacity,smaller,size,gap,1,false)?.slots.replay)return width;
+  }
+  return null;
 }
 
 export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={width:560,height:415},tableFixed=null,replayMinimum={width:898,height:700},replayCount=1,preferSixReviewLayout=false,automaticPolicy=false,profile={rows:0,columns:0,gap:0,margin:0}}={}) {

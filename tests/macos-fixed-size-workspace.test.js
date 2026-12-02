@@ -17,17 +17,21 @@ test('fixed 850×615 tables keep their size top-left, leaving the right band for
   assert.equal(plan.mode,'full');
   assert.deepEqual(plan.tableRects,[{x:0,y:39,width:850,height:615},{x:0,y:654,width:850,height:615},
     {x:850,y:39,width:850,height:615},{x:850,y:654,width:850,height:615}]);
-  assert.deepEqual(Object.keys(plan.slots),['replay'],'GG notes (404 wide) cannot fit the 348 px band');
-  // Live: the 898×700 hand history window floated over the middle of the grid.
-  // It now has a fixed home over the right column, top-aligned.
-  assert.deepEqual(plan.slots.replay,{x:802,y:39,width:898,height:700});
-  assert.equal(plan.replayOverTables,true);
+  assert.deepEqual(plan.slots,{},'GG notes (404 wide) cannot fit the 348 px band');
+  // Live: docking the 898×700 hand history window over a table column hid a
+  // whole table. Tool windows never cover tables; the plan names the table
+  // width at which the hand history window docks instead.
+  assert.equal(plan.replayFitsAtTableWidth,575);
+  assert.match(plan.message,/575 px wide/);
+  const smaller=calculatePokerWorkspace(work,4,{tableMinimum:{width:575,height:416},tableFixed:{width:575,height:416},automaticPolicy:true});
+  assert.ok(smaller.slots.replay,'at the hinted width the hand history window docks');
+  for(const t of smaller.tableRects)assert.ok(!hit(t,smaller.slots.replay));
   assert.equal(plan.toolsLimited,true);
   const panels=ownedPanelLayout(work,{tables:plan.tableRects,slots:plan.slots});
   assert.ok(panels.clock&&panels.focus,'clock and focus panel both fit beside the tables');
   for(const r of [panels.clock,panels.focus]){
     assert.ok(inside(r,work));
-    for(const t of [...plan.tableRects,plan.slots.replay])assert.ok(!hit(r,t));
+    for(const t of plan.tableRects)assert.ok(!hit(r,t));
   }
 });
 
@@ -36,7 +40,7 @@ test('smaller fixed tables dock the GG tools that fit, never overlapping tables'
   assert.equal(plan.mode,'full');
   assert.deepEqual(Object.keys(plan.slots).sort(),['notes','replay']);
   assert.equal(plan.toolsLimited,true);
-  assert.equal(plan.replayOverTables,undefined,'the replay fits a free band here');
+  assert.equal(plan.replayFitsAtTableWidth,undefined,'the replay fits a free band here');
   const all=[...plan.tableRects,...Object.values(plan.slots)];
   for(const r of all)assert.ok(inside(r,work),JSON.stringify(r));
   for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++)assert.ok(!hit(all[i],all[j]),`${JSON.stringify(all[i])} overlaps ${JSON.stringify(all[j])}`);
