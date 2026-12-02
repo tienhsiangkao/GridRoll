@@ -67,8 +67,12 @@ All notable changes to GridRoll are listed here. The format follows
 - macOS: GG tool windows are never docked over a table. When tables at their
   own size leave no room for the hand history window, it stays where you put
   it and the layout message says how wide tables must be for it to dock
-  (575 px for four tables on a 14" MacBook Pro screen). A tool that does not
-  fit is left where it is without logging an error.
+  (575 px for four tables on a 14" MacBook Pro screen).
+- macOS: when more or larger tables take a docked tool's slot, the tool goes
+  back to where it was before GridRoll docked it instead of staying over a
+  table (unless you have moved it since). Tool windows that macOS briefly
+  reports a pixel or two larger after a move still dock; this used to log a
+  "No free compatible slot" error and skip a scan.
 - macOS: overlays now show on tables that are in front. The window list was
   read in the wrong order, so tables counted as covered (numbers hidden) while
   their stake frames could draw over windows that were actually on top.

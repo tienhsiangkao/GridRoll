@@ -85,14 +85,45 @@ test('explicit shared replay region stacks same-size windows exactly without mov
   assert.deepEqual(c.bounds,b.bounds);assert.equal(f.moves.length,4);
 });
 
-test('a tool a macOS fixed-size plan leaves out is left alone without an error; a full slot still reports',()=>{
-  const f=fixture(),errors=[];f.manager.error=e=>errors.push(e.message);
-  const notes=f.make('PlayerOne'),start={...notes.bounds};
-  const fixedPlan={...f.plan,fixedTableSize:{width:850,height:615},slots:{}};
-  f.manager.sync([notes],fixedPlan,0);
-  assert.deepEqual(notes.bounds,start);assert.equal(f.moves.length,0);assert.deepEqual(errors,[]);
-  f.plan.sharedRoles=[];
-  const a=f.make('HH  Rush & Cash'),b=f.make('HH  Rush & Cash'),withReplay={...f.plan,fixedTableSize:{width:575,height:416}};
-  f.manager.sync([a,b],withReplay,100);
-  assert.equal(errors.length,1,'a second hand history with its slot taken is still reported');
+// macOS fixture: GG's notes window is fixed-size and recognised by its size;
+// `size` is what the window server reports at the moment.
+function macFixture(){
+  const moves=[],errors=[];
+  const notes={id:7,processId:30,path:'/Applications/GG.app/Contents/MacOS/GGnet',title:'',visible:true,size:{width:404,height:582},bounds:{x:900,y:300,width:404,height:582}};
+  const adapter={inspect:w=>({className:'',resizable:false,min:{...w.size},max:{...w.size}}),visible:w=>w.visible,bounds:w=>({...w.bounds}),isDragging:()=>false,
+    place:(w,r)=>{w.bounds={x:r.x,y:r.y,width:w.bounds.width,height:w.bounds.height};moves.push({...r});}};
+  const manager=new WorkspaceManager({adapter,error:e=>errors.push(e.message)});
+  const base={mode:'full',scaleFactor:1,sharedRoles:['replay'],fixedTableSize:{width:575,height:416}};
+  return {notes,moves,errors,manager,withNotes:{...base,slots:{notes:{x:1158,y:39,width:404,height:582}}},without:{...base,fixedTableSize:{width:850,height:615},slots:{}}};
+}
+
+test('macOS: a notes window reported 2 px larger for a moment still docks, without an error',()=>{
+  const f=macFixture();f.notes.size={width:406,height:584};f.notes.bounds={...f.notes.bounds,...f.notes.size};
+  f.manager.sync([f.notes],f.withNotes,0);
+  assert.deepEqual(f.errors,[]);assert.equal(f.notes.bounds.x,1158);assert.equal(f.notes.bounds.y,39);
+  // Windows plans keep the exact fit and still report a window that does not fit.
+  const w=macFixture();w.notes.size={width:406,height:584};
+  w.manager.sync([w.notes],{...w.withNotes,fixedTableSize:undefined},0);
+  assert.equal(w.moves.length,0);assert.equal(w.errors.length,1);
+});
+
+test('macOS: a docked tool whose slot disappears goes back where it was, never left over the tables',()=>{
+  const f=macFixture();
+  f.manager.sync([f.notes],f.withNotes,0);assert.deepEqual([f.notes.bounds.x,f.notes.bounds.y],[1158,39]);
+  // More or larger tables: the plan has no room for notes any more.
+  f.manager.sync([f.notes],f.without,100);
+  assert.deepEqual([f.notes.bounds.x,f.notes.bounds.y],[900,300],'back to where it was before docking');
+  assert.deepEqual(f.errors,[]);
+  f.manager.sync([f.notes],f.without,200);assert.equal(f.moves.length,2,'moved back once, then left alone');
+  // Docked again, then moved by the user: a later loss of the slot leaves it where the user put it.
+  f.manager.sync([f.notes],f.withNotes,300);assert.equal(f.notes.bounds.x,1158);
+  f.notes.bounds={...f.notes.bounds,x:40,y:700};
+  f.manager.sync([f.notes],f.without,400);
+  assert.deepEqual([f.notes.bounds.x,f.notes.bounds.y],[40,700]);
+});
+
+test('a tool with no slot in a macOS fixed-size plan is left alone without an error',()=>{
+  const f=macFixture();
+  f.manager.sync([f.notes],f.without,0);
+  assert.equal(f.moves.length,0);assert.deepEqual(f.errors,[]);
 });

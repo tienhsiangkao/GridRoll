@@ -318,7 +318,8 @@ async function testAutomatic() {
   for (const t of smallSettled) if (hit(slot, t)) throw new Error('Hand history slot covers a table');
   await gg.call('setBounds', { key: 'hh2', bounds: { ...slot, x: slot.x - 200, y: slot.y + 50 } });
   await waitUntil(async () => near(await hh2.bounds(), slot, 1), 'Docked hand history did not snap back');
-  const notes = await openTable('notes', '', { x: work.x + 500, y: work.y + 300, width: 404, height: 582 });
+  const notesOpen = { x: work.x + 500, y: work.y + 300, width: 404, height: 582 };
+  const notes = await openTable('notes', '', notesOpen);
   const notesStart = await notes.bounds();
   if (plan().slots.notes) await waitUntil(async () => near(await notes.bounds(), plan().slots.notes, 1), 'Notes window did not dock into its slot');
   else { await sleep(2500); if (!near(await notes.bounds(), notesStart, 1)) throw new Error('Notes window was moved although the plan has no room for it'); }
@@ -331,13 +332,25 @@ async function testAutomatic() {
   for (let i = 0; i < 2; i++) extra.push(await openTable(`x${i}`, 'Rush & Cash - $0.02 / $0.05', scatter(5 + i, small)));
   const six = [...smallTables, ...extra];
   if (plan()) {
-    try { await checkLayout(six, six.map(() => small), 'six tables'); pass('opening two more tables reflows to six equal, disjoint slots'); }
+    try {
+      await checkLayout(six, six.map(() => small), 'six tables');
+      // A docked tool that loses its slot goes back where GG opened it;
+      // GridRoll must not leave it parked over the new tables.
+      const tools = [[hh2, hhStart, 'replay', 'hand history'], [notes, notesOpen, 'notes', 'notes']];
+      for (const [win, opened, role, name] of tools) {
+        const slot = plan().slots[role];
+        await waitUntil(async () => near(await win.bounds(), slot || { ...opened, width: (await win.bounds()).width, height: (await win.bounds()).height }, 2),
+          slot ? `The ${name} window did not dock into its six-table slot` : `The ${name} window lost its slot but was not returned to where it was`);
+      }
+      pass(`opening two more tables reflows to six equal, disjoint slots; tools without room go back where they were (${plan().message})`);
+    }
     catch (error) { if (plan()?.mode === 'full') throw error; pass(`six tables do not fit this display, so positions are kept (${plan()?.message})`); }
   }
   for (const t of extra) await gg.call('close', { key: t.key });
   const back = await checkLayout(smallTables, smallTables.map(() => small), 'back to four tables');
   if (JSON.stringify(back.tableRects) !== JSON.stringify(smallLayout.tableRects)) throw new Error('Returning to four tables did not return the same slots');
-  pass('closing them returns exactly to the four-table slots');
+  await waitUntil(async () => near(await hh2.bounds(), plan().slots.replay, 1), 'The hand history window did not dock again at four tables');
+  pass('closing them returns exactly to the four-table slots and the tools dock again');
 
   // Playing mode minimizes only unrelated windows and restores them.
   await other.call('open', { key: 'd0', title: 'Distraction', bounds: { x: work.x + 200, y: work.y + 200, width: 500, height: 350 } });
