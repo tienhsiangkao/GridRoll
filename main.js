@@ -2063,6 +2063,25 @@ function requestTableLayoutApply() {
   void runScannerTick();
 }
 
+// macOS: GG tables cannot be resized by other apps, but GG sizes them itself
+// from its Custom Layouts. While GG is closed, keep a "GridRoll" layout there
+// with the largest four tables that leave the notes and hand history docked.
+let ggLayoutTimer=null;
+function startGgLayoutSync(){
+  if(ggLayoutTimer)return;
+  const tick=async()=>{
+    try{
+      const {syncGgCustomLayout}=await import('./src/gg-custom-layout.js');
+      for(const r of syncGgCustomLayout({work:screen.getPrimaryDisplay().workArea}))
+        r.error?console.error('[gg-layout] Could not write',r.file,r.error):
+          console.log(`[gg-layout] Wrote the GridRoll layout to slot ${r.index+1} of ${r.file} (backup ${r.backup})`);
+    }catch(error){console.error('[gg-layout]',error?.message||error);}
+  };
+  void tick();
+  ggLayoutTimer=setInterval(()=>{void tick();},10000);
+  ggLayoutTimer.unref?.();
+}
+
 function startScanner() {
   if (scanTimer) clearInterval(scanTimer);
   const intervalMs = Math.max(120, Number(settings.scanMs) || 300);
@@ -2973,6 +2992,7 @@ if (!singleInstanceLock) {
         console.error("[macOS] Accessibility check failed:", error?.message || error);
       }
     }
+    if (isMac && !isolatedRun && !simulation) startGgLayoutSync();
     try{initializeFocusWindows();}catch(error){focusError='Focus recovery needs attention';console.error('[focus] Recovery failed:',error.message);}
     startScanner();
     console.log("[app] startSessionTimer begin");

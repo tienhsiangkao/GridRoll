@@ -7,6 +7,10 @@ All notable changes to GridRoll are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- macOS: GridRoll writes a "GridRoll" Custom Layout for GG (largest four
+  tables that keep the notes and hand history docked, three on top and one
+  below) into GG's first free layout slot while GG is closed, so GG sizes the
+  tables itself; GG's file is backed up first.
 - **macOS support (Apple silicon).** GridRoll now runs on macOS with the same
   overlays, stake badges, frames, session tools, layouts and Playing mode as on
   Windows. Tables are found and moved through the Accessibility API, which

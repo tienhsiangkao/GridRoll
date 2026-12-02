@@ -1,0 +1,105 @@
+// macOS: GG tables cannot be resized by other apps, so GridRoll writes its
+// table plan into GG's own Custom Layout file, which GG uses to size tables.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  ggLayoutSlots, ggSlotRects, gridRollTableRects, ggTableHeight, withGridRollLayout,
+  writeGridRollLayout, syncGgCustomLayout, ggCustomLayoutFiles
+} from '../src/gg-custom-layout.js';
+
+const work = { x: 0, y: 39, width: 2056, height: 1290 };
+// The file exactly as GG扑克 left it on the user's Mac.
+const fresh = () => ({ layouts: [0, 1, 2, 3].map((index) => ({ tableBounds: [], name: '', index })),
+  slotOrder: 'saved', coordinates: 'ratio', currentIndex: -1 });
+const tmpFile = (content) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-layout-'));
+  const file = path.join(dir, '.custom_layout');
+  fs.writeFileSync(file, JSON.stringify(content, null, 4));
+  return file;
+};
+
+test('GG measured table sizes fit the height model', () => {
+  assert.equal(ggTableHeight(560), 415);
+  assert.equal(ggTableHeight(850), 615);
+});
+
+test('four tables: the largest that keep notes and hand history docked, three on top and one below', () => {
+  assert.deepEqual(gridRollTableRects(work, 4), [
+    { x: 0, y: 39, width: 685, height: 501 }, { x: 0, y: 540, width: 685, height: 501 },
+    { x: 685, y: 39, width: 685, height: 501 }, { x: 1370, y: 39, width: 685, height: 501 }]);
+});
+
+test('slots are fractions of the work area and GG rounds them back to the same pixels', () => {
+  const rects = gridRollTableRects(work, 4);
+  const slots = ggLayoutSlots(rects, work);
+  assert.deepEqual(Object.keys(slots[0]).sort(), ['fh', 'focus', 'fw', 'fx', 'fy', 'screen']);
+  assert.ok(slots.every((s) => s.screen === 0 && s.focus === false));
+  assert.ok(slots.every((s) => s.fx >= 0 && s.fy >= 0 && s.fx + s.fw <= 1 + 1e-9 && s.fy + s.fh <= 1 + 1e-9));
+  assert.deepEqual(ggSlotRects(slots, work), rects);
+});
+
+test('the GridRoll layout goes into the first empty slot, is made current, and leaves the rest alone', () => {
+  const rects = gridRollTableRects(work, 4);
+  const { stored, index } = withGridRollLayout(fresh(), { rects, work });
+  assert.equal(index, 0);
+  assert.equal(stored.currentIndex, 0);
+  assert.equal(stored.layouts[0].name, 'GridRoll');
+  assert.equal(stored.layouts[0].index, 0);
+  assert.equal(stored.layouts[0].tableBounds.length, 4);
+  assert.deepEqual(stored.layouts.slice(1), fresh().layouts.slice(1));
+  assert.equal(stored.coordinates, 'ratio');
+  assert.equal(stored.slotOrder, 'saved');
+});
+
+test("the user's own layouts are never overwritten; GridRoll reuses its own slot", () => {
+  const rects = gridRollTableRects(work, 4);
+  const mine = fresh();
+  mine.layouts[0] = { tableBounds: [{ screen: 0, fx: 0, fy: 0, fw: 0.5, fh: 0.5, focus: false }], name: 'Mine', index: 0 };
+  mine.currentIndex = 0;
+  const first = withGridRollLayout(mine, { rects, work });
+  assert.equal(first.index, 1);
+  assert.deepEqual(first.stored.layouts[0], mine.layouts[0]);
+  const again = withGridRollLayout(first.stored, { rects: rects.slice(0, 2), work });
+  assert.equal(again.index, 1, 'updates its own slot');
+  assert.equal(again.stored.layouts[1].tableBounds.length, 2);
+  const full = fresh();
+  full.layouts = full.layouts.map((item, index) => ({ ...item, name: `L${index}`, tableBounds: [{ screen: 0, fx: 0, fy: 0, fw: 1, fh: 1, focus: false }] }));
+  assert.equal(withGridRollLayout(full, { rects, work }), null);
+});
+
+test('writing keeps a backup of the file as GG left it, once', () => {
+  const file = tmpFile(fresh());
+  const before = fs.readFileSync(file, 'utf8');
+  const result = writeGridRollLayout(file, { rects: gridRollTableRects(work, 4), work });
+  assert.equal(result.index, 0);
+  assert.equal(fs.readFileSync(result.backup, 'utf8'), before);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).layouts[0].name, 'GridRoll');
+  writeGridRollLayout(file, { rects: gridRollTableRects(work, 3), work });
+  assert.equal(fs.readFileSync(result.backup, 'utf8'), before, 'the first backup is kept');
+  assert.deepEqual(fs.readdirSync(path.dirname(file)).sort(), ['.custom_layout', '.custom_layout.gridroll-backup']);
+});
+
+test('sync never touches the file while GG runs, and writes only when something changed', () => {
+  const file = tmpFile(fresh());
+  const before = fs.readFileSync(file, 'utf8');
+  assert.deepEqual(syncGgCustomLayout({ work, files: [file], running: () => true }), []);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  const written = syncGgCustomLayout({ work, files: [file], running: () => false });
+  assert.equal(written.length, 1);
+  assert.equal(written[0].index, 0);
+  assert.deepEqual(syncGgCustomLayout({ work, files: [file], running: () => false }), [], 'already current');
+  const other = { ...work, height: 1200 };
+  assert.equal(syncGgCustomLayout({ work: other, files: [file], running: () => false }).length, 1, 'a new work area rewrites it');
+});
+
+test('only GG layout files that exist are used', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gg-home-'));
+  assert.deepEqual(ggCustomLayoutFiles(home), []);
+  const folder = path.join(home, 'Library', 'Application Support', 'com.nsuslab.ncf.launcher.live.mbp', 'AA.Storage');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, '.custom_layout'), JSON.stringify(fresh()));
+  assert.deepEqual(ggCustomLayoutFiles(home), [path.join(folder, '.custom_layout')]);
+});
