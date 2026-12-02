@@ -157,6 +157,7 @@ const logVerbose = (...args) => {
     console.log(...args);
   }
 };
+let ggSessionTables=0,ggLastTables=4;
 let workspacePlan=null,workspacePlanKey='',workspaceClockManual=false,sharedClockProgrammaticBounds=null;
 const pokerWorkspace=liveTest?new SixShelfWorkspace():new AutomaticPokerWorkspace();
 const realWorkspaceAdapter=simulation?null:isMac?
@@ -1773,6 +1774,7 @@ function updatePokerWorkspace(tables,nativeWindows=[],mixedPresence=false) {
   if(key!==workspacePlanKey){
     const styleChanged=!!workspacePlan?.slots.clock!==!!next?.slots.clock;
     workspacePlan=next;workspacePlanKey=key;
+    if(next?.mode==='full'&&next.fixedTableSize)ggSessionTables=Math.max(ggSessionTables,next.tableRects?.length||0);
     if(styleChanged)destroySharedClock();
     broadcastSettings();queueFrameDiagnostics();
   }
@@ -2064,17 +2066,23 @@ function requestTableLayoutApply() {
 }
 
 // macOS: GG tables cannot be resized by other apps, but GG sizes them itself
-// from its Custom Layouts. While GG is closed, keep a "GridRoll" layout there
-// with the largest four tables that leave the notes and hand history docked.
+// from its Custom Layouts. While GG is closed, keep GridRoll's layouts there
+// (one per table bracket, largest tables that leave the notes and hand
+// history docked) and start GG with the bracket of the most tables used in
+// the last GG session.
 let ggLayoutTimer=null;
 function startGgLayoutSync(){
   if(ggLayoutTimer)return;
   const tick=async()=>{
     try{
-      const {syncGgCustomLayout}=await import('./src/gg-custom-layout.js');
-      for(const r of syncGgCustomLayout({work:screen.getPrimaryDisplay().workArea,screenBounds:screen.getPrimaryDisplay().bounds}))
+      const gg=await import('./src/gg-custom-layout.js');
+      if(gg.ggRunning())return;
+      if(ggSessionTables){ggLastTables=ggSessionTables;ggSessionTables=0;}
+      const primary=screen.getPrimaryDisplay();
+      const order=gg.ggScreenOrder(screen.getAllDisplays().map(d=>d.bounds),primary.bounds);
+      for(const r of gg.syncGgCustomLayout({work:primary.workArea,screenBounds:primary.bounds,screen:order,count:ggLastTables,running:gg.ggRunning}))
         r.error?console.error('[gg-layout] Could not write',r.file,r.error):
-          console.log(`[gg-layout] Wrote the GridRoll layout to slot ${r.index+1} of ${r.file} (backup ${r.backup}); custom layout mode ${r.customMode?'on':'not set (screen not in GG file)'}`);
+          console.log(`[gg-layout] ${r.changed?'Wrote':'Kept'} GridRoll layouts in ${r.file} (${r.layouts.join(', ')}; slots ${JSON.stringify(r.indexes)}, current ${r.current}; backup ${r.backup}); custom layout mode ${r.customMode?'on':'unchanged'}`);
     }catch(error){console.error('[gg-layout]',error?.message||error);}
   };
   void tick();

@@ -28,8 +28,8 @@ test('fixed 850×615 tables keep their size top-left and the plan names the larg
   // whole table. Tool windows never cover tables; the plan names the table
   // size at which the hand history window docks instead.
   assert.equal(plan.replayFitsAtTableWidth,685);
-  assert.deepEqual(plan.largestTableSize,{width:685,height:496});
-  assert.match(plan.message,/685×496 px/);
+  assert.deepEqual(plan.largestTableSize,{width:685,height:501},'GG table sizes: height = 0.6897 × width + 28.8');
+  assert.match(plan.message,/685×501 px/);
   assert.equal(plan.toolsLimited,true);
   const panels=ownedPanelLayout(work,{tables:plan.tableRects,slots:plan.slots});
   assert.ok(panels.clock&&panels.focus,'clock and focus panel both fit beside the tables');
@@ -61,8 +61,8 @@ test('smaller tables keep the 2×2 grid and say they can grow',()=>{
   const plan=fixed(4,561,416);
   assert.deepEqual(plan.tableRects.map(r=>[r.x,r.y]),[[0,39],[0,455],[561,39],[561,455]]);
   assert.deepEqual(Object.keys(plan.slots).sort(),['notes','replay']);
-  assert.deepEqual(plan.largestTableSize,{width:685,height:508});
-  assert.match(plan.message,/685×508 px/);
+  assert.deepEqual(plan.largestTableSize,{width:685,height:501});
+  assert.match(plan.message,/685×501 px/);
 });
 
 test('regular panel sizes are unchanged without compact, and zoom is 1 at regular sizes',()=>{

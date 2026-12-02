@@ -49,7 +49,7 @@ export class AutomaticPokerWorkspace {
   if(signature!==this.#planKey){
    this.#plan=calculatePokerWorkspace(monitor.workArea,this.#owners.size,{scaleFactor:monitor.scaleFactor,tableMinimum:minimum,tableFixed:fixed,profile,automaticPolicy:true});
    if(mismatched&&this.#plan.mode==='full')this.#plan={...this.#plan,mixedTableSizes:true,
-    message:`Tables are different sizes: drag table corners so they all match (largest is ${Math.round(fixed.width)}×${Math.round(fixed.height)}). ${this.#plan.message}`};
+    message:`Tables are different sizes: pick "${this.#plan.ggLayoutName||'GridRoll'}" from the layout button at the top right of a GG table so GG sizes them all (or drag table corners so they match; largest is ${Math.round(fixed.width)}×${Math.round(fixed.height)}). ${this.#plan.message}`};
    this.#planKey=signature;
   }
   return this.#plan;

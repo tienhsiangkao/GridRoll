@@ -7,8 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   ggLayoutSlots, ggSlotRects, gridRollTableRects, ggTableHeight, withGridRollLayout,
-  writeGridRollLayout, syncGgCustomLayout, ggCustomLayoutFiles
+  writeGridRollLayout, syncGgCustomLayout, ggCustomLayoutFiles, gridRollLayouts, withGridRollLayouts, ggScreenOrder
 } from '../src/gg-custom-layout.js';
+import { calculatePokerWorkspace, tableBracket } from '../src/poker-workspace.js';
 
 const work = { x: 0, y: 39, width: 2056, height: 1290 };
 // The file exactly as GG扑克 left it on the user's Mac.
@@ -89,7 +90,7 @@ test('sync never touches the file while GG runs, and writes only when something 
   assert.equal(fs.readFileSync(file, 'utf8'), before);
   const written = syncGgCustomLayout({ work, files: [file], running: () => false });
   assert.equal(written.length, 1);
-  assert.equal(written[0].index, 0);
+  assert.deepEqual(written[0].indexes, { 'GridRoll 1-4': 0, 'GridRoll 5-6': 1 }, 'the scaled screen fits two brackets');
   assert.deepEqual(syncGgCustomLayout({ work, files: [file], running: () => false }), [], 'already current');
   const other = { ...work, height: 1200 };
   assert.equal(syncGgCustomLayout({ work: other, files: [file], running: () => false }).length, 1, 'a new work area rewrites it');
@@ -126,15 +127,17 @@ test("GG's screen goes into custom layout mode with the layout, once, and other 
   assert.equal(JSON.parse(fs.readFileSync(bounds, 'utf8'))[ggScreenKey(screenBounds)].mode.value, 'TILE');
 });
 
-test('a layout written before modes were set gets the mode once', () => {
+test('the single GridRoll layout from before becomes the 1-4 layout in the same slot, with the mode set', () => {
   const file = tmpFile(fresh());
   writeGridRollLayout(file, { rects: gridRollTableRects(work, 4), work });
   const bounds = path.join(path.dirname(file), '.windowBounds');
   const screenBounds = { x: 0, y: 0, width: 2056, height: 1329 };
   fs.writeFileSync(bounds, JSON.stringify({ '(x=0, y=0, w=2056, h=1329)': { mode: { value: 'DEFAULT' } } }));
   const [result] = syncGgCustomLayout({ work, screenBounds, files: [file], running: () => false });
-  assert.equal(result.changed, false);
+  assert.equal(result.changed, true);
+  assert.equal(result.indexes['GridRoll 1-4'], 0);
   assert.equal(result.customMode, true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).layouts.map((l) => l.name), ['GridRoll 1-4', 'GridRoll 5-6', '', '']);
   assert.equal(JSON.parse(fs.readFileSync(bounds, 'utf8'))['(x=0, y=0, w=2056, h=1329)'].mode.value, 'CUSTOM_LAYOUT');
   assert.deepEqual(syncGgCustomLayout({ work, screenBounds, files: [file], running: () => false }), []);
 });
@@ -168,4 +171,83 @@ test('native 3456×2234 screen: four 1275×908 tables in a 2×2 grid, tools in t
   assert.deepEqual(gridRollTableRects(nativeWork, 4), [
     { x: 0, y: 65, width: 1275, height: 908 }, { x: 0, y: 973, width: 1275, height: 908 },
     { x: 1275, y: 65, width: 1275, height: 908 }, { x: 1275, y: 973, width: 1275, height: 908 }]);
+});
+
+const mbp = { x: 0, y: 65, width: 3456, height: 2169 };
+const uhd = { x: 0, y: 25, width: 3840, height: 2135 };
+const sizes = (w) => gridRollLayouts(w).map((l) => `${l.name} ${l.rects.length}×${l.rects[0].width}×${l.rects[0].height}`);
+
+test('brackets as on Windows: 1-4, 5-6, 7-9, 10-12', () => {
+  assert.deepEqual([1, 4, 5, 6, 7, 9, 10, 12].map((n) => tableBracket(n).name),
+    ['GridRoll 1-4', 'GridRoll 1-4', 'GridRoll 5-6', 'GridRoll 5-6', 'GridRoll 7-9', 'GridRoll 7-9', 'GridRoll 10-12', 'GridRoll 10-12']);
+  assert.equal(tableBracket(13), null);
+});
+
+test('largest tables per bracket on the MacBook (native) and a 4K screen, tools always docked', () => {
+  assert.deepEqual(sizes(mbp), ['GridRoll 1-4 4×1275×908', 'GridRoll 5-6 6×1017×730', 'GridRoll 7-9 9×864×625', 'GridRoll 10-12 12×744×542']);
+  // 4K: the four-table size matches the Windows 4K layout (1467 wide).
+  assert.deepEqual(sizes(uhd), ['GridRoll 1-4 4×1467×1041', 'GridRoll 5-6 6×992×713', 'GridRoll 7-9 9×978×703', 'GridRoll 10-12 12×768×558']);
+  assert.deepEqual(sizes(work), ['GridRoll 1-4 4×685×501', 'GridRoll 5-6 6×575×425'], 'scaled MacBook: 7+ tables cannot be 560 wide with the tools docked');
+  for (const w of [mbp, uhd]) for (const { rects } of gridRollLayouts(w)) {
+    const size = { width: rects[0].width, height: rects[0].height };
+    const plan = calculatePokerWorkspace(w, rects.length, { tableMinimum: size, tableFixed: size, automaticPolicy: true });
+    assert.ok(plan.slots.notes && plan.slots.replay && plan.slots.challenge, `${rects.length} tables dock all tools`);
+    assert.equal(plan.largestTableSize, undefined, 'already the largest');
+  }
+});
+
+test('within a bracket tables and tools keep their places as tables open, as GG fills the slots in order', () => {
+  for (const w of [mbp, uhd, work]) for (const { name, rects } of gridRollLayouts(w)) {
+    const size = { width: rects[0].width, height: rects[0].height };
+    const full = calculatePokerWorkspace(w, rects.length, { tableMinimum: size, tableFixed: size, automaticPolicy: true });
+    for (let count = tableBracket(rects.length).first; count <= rects.length; count++) {
+      const plan = calculatePokerWorkspace(w, count, { tableMinimum: size, tableFixed: size, automaticPolicy: true });
+      assert.deepEqual(plan.tableRects, rects.slice(0, count), `${name}, ${count} tables`);
+      assert.deepEqual(plan.slots, full.slots, `${name}, ${count} tables: tools stay`);
+      assert.equal(plan.ggLayoutName, name);
+      assert.equal(plan.largestTableSize, undefined, `${name}, ${count} tables: no resize hint inside the bracket`);
+    }
+  }
+});
+
+test('a table below its bracket size gets a hint naming the GG layout to pick', () => {
+  const plan = calculatePokerWorkspace(mbp, 5, { tableMinimum: { width: 850, height: 615 }, tableFixed: { width: 850, height: 615 }, automaticPolicy: true });
+  assert.deepEqual(plan.largestTableSize?.width, 1017);
+  assert.match(plan.message, /pick "GridRoll 5-6" from the layout button/);
+});
+
+test('all brackets are written, the last session bracket is current, user layouts and choices stay', () => {
+  const layouts = gridRollLayouts(mbp);
+  const { stored, indexes } = withGridRollLayouts(fresh(), { layouts, work: mbp, current: 'GridRoll 5-6' });
+  assert.deepEqual(stored.layouts.map((l) => [l.name, l.tableBounds.length]), [['GridRoll 1-4', 4], ['GridRoll 5-6', 6], ['GridRoll 7-9', 9], ['GridRoll 10-12', 12]]);
+  assert.equal(stored.currentIndex, indexes['GridRoll 5-6']);
+  // A user layout in slot 3 keeps its slot; GridRoll uses what is left.
+  const mine = fresh();
+  mine.layouts[2] = { tableBounds: [{ screen: 0, fx: 0, fy: 0, fw: 1, fh: 1, focus: false }], name: 'Mine', index: 2 };
+  mine.currentIndex = 2;
+  const kept = withGridRollLayouts(mine, { layouts, work: mbp, current: 'GridRoll 1-4' }).stored;
+  assert.deepEqual(kept.layouts.map((l) => l.name), ['GridRoll 1-4', 'GridRoll 5-6', 'Mine', 'GridRoll 7-9']);
+  assert.deepEqual(kept.layouts[2], mine.layouts[2]);
+  assert.equal(kept.currentIndex, 2, "the user's current layout stays current");
+  // Back on the scaled screen: the 7-9 and 10-12 layouts no longer fit and are emptied.
+  const scaled = withGridRollLayouts(stored, { layouts: gridRollLayouts(work), work, current: 'GridRoll 7-9' }).stored;
+  assert.deepEqual(scaled.layouts.map((l) => l.name), ['GridRoll 1-4', 'GridRoll 5-6', '', '']);
+  assert.equal(scaled.currentIndex, 0, 'a bracket that does not fit falls back to 1-4');
+});
+
+test('slots name the screen by GG order: left to right, then top to bottom', () => {
+  const macbook = { x: 0, y: 0, width: 3456, height: 2234 }, monitor = { x: -3840, y: -200, width: 3840, height: 2160 };
+  assert.equal(ggScreenOrder([macbook, monitor], macbook), 1);
+  assert.equal(ggScreenOrder([macbook, monitor], monitor), 0);
+  assert.equal(ggScreenOrder([macbook], macbook), 0);
+  const { stored } = withGridRollLayouts(fresh(), { layouts: gridRollLayouts(uhd), work: uhd, screen: 1 });
+  assert.ok(stored.layouts.every((l) => l.tableBounds.every((s) => s.screen === 1)));
+});
+
+test('sync makes the bracket of the most tables last used current', () => {
+  const file = tmpFile(fresh());
+  const [result] = syncGgCustomLayout({ work: mbp, files: [file], count: 9, running: () => false });
+  assert.equal(result.current, result.indexes['GridRoll 7-9']);
+  const [again] = syncGgCustomLayout({ work: mbp, files: [file], count: 2, running: () => false });
+  assert.equal(again.current, again.indexes['GridRoll 1-4']);
 });

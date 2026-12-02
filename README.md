@@ -38,21 +38,33 @@ hand replay and Bankroll Challenge windows, then GridRoll's clock and session
 focus panel, which shrink if needed. Tool windows never cover a table: if the
 hand history window has no room, it stays where you put it. The layout
 message in Settings names the largest table size that keeps the notes and
-hand history docked (685×496 for four tables on a 14" MacBook Pro screen).
+hand history docked (685×501 for four tables on a 14" MacBook Pro screen at macOS does not let other apps resize GG tables, but GG sizes them itself from
+its Custom Layouts. While GG is closed, GridRoll keeps one layout per table
+bracket in GG's free Custom Layout slots (never in one of yours), the same
+brackets as the Windows Automatic layout: **GridRoll 1-4**, **GridRoll 5-6**,
+**GridRoll 7-9** and **GridRoll 10-12**. Each has the largest tables that
+still leave the notes, hand history and Bankroll Challenge docked, for the
+current screen and resolution:
 
-macOS does not let other apps resize GG tables, but GG sizes them itself from
-its Custom Layouts. While GG is closed, GridRoll keeps a layout named
-**GridRoll** in GG's first free Custom Layout slot (never one of yours) with
-the largest four tables that leave the notes and hand history docked, and
-makes it GG's current layout, with GG's layout mode set to it, so tables GG
-opens next go straight into its slots. Tables already open move when you pick
-"GridRoll" from the layout button (top right of a table). If you later pick
-Tile or Cascade there, GridRoll leaves that choice alone. After a resolution
-change GridRoll redoes the layout for the new screen the next time GG is
-closed (at 3456×2234, for example: four 1275×908 tables in a 2×2 grid with the
-notes, hand history and Bankroll Challenge in the column on the right). GG's
-hand history window stays 898×700: GG fixes its size on macOS as on Windows. GG's file as it was is kept
-next to it as `.custom_layout.gridroll-backup`.
+| Tables | MacBook Pro 16" native (3456×2234) | 4K (3840×2160) |
+|---|---|---|
+| 1-4 | 1275×908, 2×2 | 1467×1041, 2×2 |
+| 5-6 | 1017×730, 2×3 | 992×713, 2×3 |
+| 7-9 | 864×625 | 978×703, 3×3 |
+| 10-12 | 744×542 | 768×558 |
+
+GG fills the current layout's slots in order as tables open, so tables and
+tools keep their places within a bracket. GG starts with the bracket of the
+most tables you had in your last GG session. GG switches layouts only from
+its own windows, so when you go past a bracket (a fifth table, say) pick the
+next one from the layout button at the top right of a table; GridRoll's
+layout message names it. GG's layout mode is set to Custom Layout for the
+screen once; if you pick Tile or Cascade later, GridRoll leaves that alone.
+GG's files as they were are kept next to them (`*.gridroll-backup`). After a
+resolution or monitor change GridRoll redoes the layouts for the main
+display the next time GG is closed. GG's hand history window stays 898×700:
+GG fixes its size on macOS as on Windows.
+.custom_layout.gridroll-backup`.
 Everything else works as on Windows.
 
 ### Hotkeys

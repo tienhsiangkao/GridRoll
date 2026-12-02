@@ -6,14 +6,17 @@
 // Format, from GG's CustomLayoutItem/CustomLayoutSlot code: each slot is
 // { screen, fx, fy, fw, fh, focus }, where fx..fh are fractions of that
 // screen's visible bounds (the work area) and GG rounds back to pixels.
-// GridRoll writes its plan into an empty slot (or the one it wrote before),
-// never into a layout the user made, and only while GG is not running: GG
-// rewrites the whole file from memory when it saves a layout.
+// GridRoll keeps one layout per table bracket (1-4, 5-6, 7-9, 10-12, as the
+// Windows automatic grids) in empty slots or slots it wrote before, never in
+// a layout the user made, and only while GG is not running: GG rewrites the
+// whole file from memory when it saves a layout. GG switches layouts only
+// from its own windows (the layout button or GG hotkeys), so crossing a
+// bracket takes one pick there; within a bracket GG fills slots by itself.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { calculatePokerWorkspace } from './poker-workspace.js';
+import { calculatePokerWorkspace, tableBracket, ggTableHeight } from './poker-workspace.js';
 
 export const GRIDROLL_LAYOUT_NAME = 'GridRoll';
 const BRAND_FOLDERS = ['com.nsuslab.ncf.launcher.live.mbp', 'com.nsuslab.ncf.launcher.live.ggpcom'];
@@ -44,9 +47,7 @@ export function ggSlotRects(slots, work) {
   });
 }
 
-// GG table windows (title bar included) measured on macOS: 560×415 at the
-// minimum and 850×615 at full size, so height ≈ 0.6897 × width + 28.8.
-export const ggTableHeight = (width) => Math.round(width * 200 / 290 + 28.8);
+export { ggTableHeight };
 
 /**
  * Table rectangles for `count` tables, as large as GridRoll's planner allows
@@ -62,7 +63,14 @@ export function gridRollTableRects(work, count = 4) {
     return plan.mode === 'full' && plan.slots?.notes && plan.slots?.replay && plan.tableRects?.length === count ? plan.tableRects : null;
   };
   // Coarse steps down to the first fit, then one pixel at a time back up.
-  let best = null, width = Math.min(work.width, 1400);
+  // Start at the widest table for which `count` tables fit at all.
+  let top = 560;
+  for (let rows = 1; rows <= count; rows++) {
+    const byWidth = Math.floor(work.width / Math.ceil(count / rows));
+    const byHeight = Math.floor((work.height / rows - 28.8) * 290 / 200);
+    top = Math.max(top, Math.min(byWidth, byHeight));
+  }
+  let best = null, width = top;
   for (; width >= 560; width -= 16) if ((best = fits(width))) break;
   for (let wider = width + 1; best && wider < width + 16 && wider <= work.width; wider++) {
     const rects = fits(wider);
@@ -75,23 +83,65 @@ export function gridRollTableRects(work, count = 4) {
 }
 
 const emptyItem = (item) => !item?.name && !(item?.tableBounds?.length);
+const ours = (name) => name === GRIDROLL_LAYOUT_NAME || /^GridRoll \d+-\d+$/.test(String(name || ''));
+
+/** GridRoll's layouts for a work area: one per bracket that fits, smallest first. */
+export function gridRollLayouts(work) {
+  const layouts = [];
+  for (const last of [4, 6, 9, 12]) {
+    const rects = gridRollTableRects(work, last);
+    if (rects) layouts.push({ name: tableBracket(last).name, rects });
+  }
+  return layouts;
+}
 
 /**
- * A copy of GG's stored layouts with the GridRoll layout in place, or null
- * when every slot holds a layout of the user's own.
+ * A copy of GG's stored layouts with GridRoll's layouts in place. Slots the
+ * user made are never touched; GridRoll's own slots that are no longer needed
+ * are emptied. `current` names the layout GG starts with, unless the user's
+ * own layout is current. Returns { stored, indexes } (indexes by name).
  */
-export function withGridRollLayout(stored, { rects, work, name = GRIDROLL_LAYOUT_NAME, activate = true }) {
+export function withGridRollLayouts(stored, { layouts, work, screen = 0, current = null }) {
   const next = JSON.parse(JSON.stringify(stored || {}));
   if (!Array.isArray(next.layouts) || !next.layouts.length) next.layouts = [0, 1, 2, 3].map((index) => ({ tableBounds: [], name: '', index }));
-  let index = next.layouts.findIndex((item) => item?.name === name);
-  if (index < 0) index = next.layouts.findIndex(emptyItem);
-  if (index < 0) return null;
-  next.layouts[index] = { tableBounds: ggLayoutSlots(rects, work), name, index: next.layouts[index]?.index ?? index };
+  const items = next.layouts, used = new Set(), indexes = {};
+  const wasCurrent = items[next.currentIndex]?.name;
+  const take = (test) => { const i = items.findIndex((item, index) => !used.has(index) && test(item)); if (i >= 0) used.add(i); return i; };
+  for (const [order, layout] of layouts.entries()) {
+    let i = take((item) => item?.name === layout.name);
+    if (i < 0 && order === 0) i = take((item) => item?.name === GRIDROLL_LAYOUT_NAME);
+    if (i < 0) i = take(emptyItem);
+    if (i < 0) i = take((item) => ours(item?.name) && !layouts.some((l) => l.name === item.name));
+    if (i < 0) continue;
+    items[i] = { tableBounds: ggLayoutSlots(layout.rects, work, screen), name: layout.name, index: items[i]?.index ?? i };
+    indexes[layout.name] = i;
+  }
+  items.forEach((item, i) => { if (!used.has(i) && ours(item?.name)) items[i] = { tableBounds: [], name: '', index: item.index ?? i }; });
   next.coordinates = 'ratio';
   next.slotOrder = next.slotOrder || 'saved';
-  if (activate) next.currentIndex = index;
-  return { stored: next, index };
+  const userCurrent = next.currentIndex >= 0 && wasCurrent && !ours(wasCurrent);
+  if (!userCurrent) {
+    const pick = indexes[current] ?? indexes[layouts[0]?.name];
+    next.currentIndex = pick ?? (next.currentIndex >= 0 && !items[next.currentIndex]?.name ? -1 : next.currentIndex);
+  }
+  return { stored: next, indexes };
 }
+
+/** One-layout form, kept for callers that write a single plan. */
+export function withGridRollLayout(stored, { rects, work, name = GRIDROLL_LAYOUT_NAME, activate = true }) {
+  const result = withGridRollLayouts(stored, { layouts: [{ name, rects }], work, current: activate ? name : null });
+  const index = result.indexes[name];
+  if (index === undefined) return null;
+  if (!activate) result.stored.currentIndex = stored?.currentIndex ?? -1;
+  return { stored: result.stored, index };
+}
+
+const writeJson = (file, value) => {
+  const temporary = `${file}.gridroll-${process.pid}`;
+  fs.writeFileSync(temporary, JSON.stringify(value, null, 4));
+  fs.renameSync(temporary, file);
+};
+const backupOnce = (file, text) => { const backup = `${file}.gridroll-backup`; if (!fs.existsSync(backup)) fs.writeFileSync(backup, text); return backup; };
 
 /**
  * Write the GridRoll layout into GG's file, keeping a one-time backup of the
@@ -101,11 +151,8 @@ export function writeGridRollLayout(file, options) {
   const text = fs.readFileSync(file, 'utf8');
   const result = withGridRollLayout(JSON.parse(text), options);
   if (!result) return null;
-  const backup = `${file}.gridroll-backup`;
-  if (!fs.existsSync(backup)) fs.writeFileSync(backup, text);
-  const temporary = `${file}.gridroll-${process.pid}`;
-  fs.writeFileSync(temporary, JSON.stringify(result.stored, null, 4));
-  fs.renameSync(temporary, file);
+  const backup = backupOnce(file, text);
+  writeJson(file, result.stored);
   return { index: result.index, backup };
 }
 
@@ -125,11 +172,8 @@ export function setGgCustomLayoutMode(file, screenBounds) {
   if (!entry || typeof entry !== 'object') return false;
   if (entry.mode?.value === 'CUSTOM_LAYOUT') return true;
   entry.mode = { value: 'CUSTOM_LAYOUT' };
-  const backup = `${file}.gridroll-backup`;
-  if (!fs.existsSync(backup)) fs.writeFileSync(backup, text);
-  const temporary = `${file}.gridroll-${process.pid}`;
-  fs.writeFileSync(temporary, JSON.stringify(stored, null, 4));
-  fs.renameSync(temporary, file);
+  backupOnce(file, text);
+  writeJson(file, stored);
   return true;
 }
 
@@ -139,26 +183,36 @@ export function ggRunning() {
   catch (error) { return error?.status === 1 ? false : true; }
 }
 
+/** GG's order of a screen: left to right, then top to bottom (compareScreenOrder). */
+export function ggScreenOrder(displays, target) {
+  const sorted = [...displays].sort((a, b) => a.x - b.x || a.y - b.y);
+  const index = sorted.findIndex((d) => d.x === target.x && d.y === target.y && d.width === target.width && d.height === target.height);
+  return Math.max(0, index);
+}
+
 /**
- * Keep the GridRoll layout in each GG layout file current for this work
- * area. Does nothing while GG runs. Returns what it wrote, for the log.
+ * Keep GridRoll's layouts in each GG layout file current for this work area
+ * and make the bracket of `count` tables the one GG starts with. Does nothing
+ * while GG runs. Returns what it wrote, for the log.
  */
-export function syncGgCustomLayout({ work, screenBounds = null, count = 4, files = ggCustomLayoutFiles(), running = ggRunning } = {}) {
+export function syncGgCustomLayout({ work, screenBounds = null, screen = 0, count = 4, files = ggCustomLayoutFiles(), running = ggRunning } = {}) {
   if (!files.length || running()) return [];
-  const rects = gridRollTableRects(work, count);
-  if (!rects) return [];
+  const layouts = gridRollLayouts(work);
+  if (!layouts.length) return [];
+  const current = tableBracket(Math.max(1, Math.min(12, count)))?.name;
   const written = [];
   for (const file of files) {
     try {
-      const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const next = withGridRollLayout(stored, { rects, work });
-      if (!next) continue;
+      const text = fs.readFileSync(file, 'utf8');
+      const stored = JSON.parse(text);
+      const next = withGridRollLayouts(stored, { layouts, work, screen, current });
+      if (!Object.keys(next.indexes).length) continue;
       const bounds = path.join(path.dirname(file), '.windowBounds');
       const changed = JSON.stringify(next.stored) !== JSON.stringify(stored);
-      // GridRoll sets GG's Custom Layout mode when it (re)writes the layout,
+      // GridRoll sets GG's Custom Layout mode when it (re)writes the layouts,
       // and once for each screen (resolution) GG lists, remembered next to
       // GG's file. If the user later picks Tile or Cascade in GG for a screen
-      // GridRoll already set, that choice stays until the layout changes.
+      // GridRoll already set, that choice stays until the layouts change.
       const marker = `${bounds}.gridroll-screens`;
       let done = [];
       try { done = JSON.parse(fs.readFileSync(marker, 'utf8')); } catch {}
@@ -169,11 +223,12 @@ export function syncGgCustomLayout({ work, screenBounds = null, count = 4, files
       const needsMode = listed && (changed || !done.includes(key));
       if (!changed && !needsMode) continue;
       if (running()) break;
-      const result = changed ? writeGridRollLayout(file, { rects, work }) : { index: next.index, backup: `${file}.gridroll-backup` };
-      if (!result) continue;
+      let backup = `${file}.gridroll-backup`;
+      if (changed) { backup = backupOnce(file, text); writeJson(file, next.stored); }
       const customMode = needsMode ? setGgCustomLayoutMode(bounds, screenBounds) : false;
       if (customMode && !done.includes(key)) fs.writeFileSync(marker, JSON.stringify([...done, key]));
-      written.push({ file, ...result, rects, customMode, changed });
+      written.push({ file, indexes: next.indexes, current: next.stored.currentIndex, backup, customMode, changed,
+        layouts: layouts.map((l) => `${l.name}: ${l.rects[0].width}×${l.rects[0].height}`) });
     } catch (error) { written.push({ file, error: String(error?.message || error) }); }
   }
   return written;
