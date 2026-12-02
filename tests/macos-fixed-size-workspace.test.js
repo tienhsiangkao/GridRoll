@@ -147,3 +147,18 @@ test('GG notes on macOS are recognised by their fixed 404×582 size',()=>{
   assert.equal(classifyPokerUtility({...notes,path:'C:/GG/GGnet.exe'},{className:'',min:{width:404,height:582},max:{width:404,height:582}}),null,
     'Windows still requires the Apollo window class');
 });
+
+test('six tables, four sized by the 1-4 GG layout: the message names the GG layout to pick, not "cannot fit"',()=>{
+  // Live (MacBook native): four 1275×908 tables from "GridRoll 1-4" and two
+  // more at GG's own 850×615 cannot share cells of the largest table.
+  const native={x:0,y:65,width:3456,height:2169};
+  const tables=[1,2,3,4,5,6].map(id=>table(id));
+  for(const t of tables.slice(0,4))t.info={className:'',resizable:false,min:{width:1275,height:908},max:{width:1275,height:908}};
+  const session=new AutomaticPokerWorkspace(),monitor={workArea:native,scaleFactor:1},profile={rows:0,columns:0,gap:0,margin:0};
+  session.prepare({tables,nativeWindows:tables,adapter:adapter(),monitor,profile,now:0});
+  const {plan}=session.prepare({tables,nativeWindows:tables,adapter:adapter(),monitor,profile,now:2500});
+  assert.notEqual(plan.mode,'full');
+  assert.equal(plan.mixedTableSizes,true);
+  assert.match(plan.message,/6 tables do not fit at 1275×908 .*pick "GridRoll 5-6" from the layout button/);
+  assert.doesNotMatch(plan.message,/minimum sizes/);
+});

@@ -1,4 +1,4 @@
-import {calculatePokerWorkspace,isGgProcess} from './poker-workspace.js';
+import {calculatePokerWorkspace,isGgProcess,tableBracket} from './poker-workspace.js';
 import {stakeBadgeForTitle} from './table-stakes.js';
 const key=r=>`${r.pid??r.processId}:${r.id}`;
 const goodMinimum=m=>m&&['width','height'].every(k=>Number.isFinite(m[k])&&m[k]>0);
@@ -48,8 +48,14 @@ export class AutomaticPokerWorkspace {
   const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,fixed,mismatched,profile]);
   if(signature!==this.#planKey){
    this.#plan=calculatePokerWorkspace(monitor.workArea,this.#owners.size,{scaleFactor:monitor.scaleFactor,tableMinimum:minimum,tableFixed:fixed,profile,automaticPolicy:true});
+   // macOS: GG sizes its tables from GridRoll's GG layouts, one per bracket.
+   // When tables open past the current layout's slots they come up at GG's
+   // own size; the message names the GG layout that sizes them all.
+   const pick=`pick "${tableBracket(this.#owners.size)?.name||'GridRoll'}" from the layout button at the top right of a GG table so GG sizes them all`;
    if(mismatched&&this.#plan.mode==='full')this.#plan={...this.#plan,mixedTableSizes:true,
-    message:`Tables are different sizes: pick "${this.#plan.ggLayoutName||'GridRoll'}" from the layout button at the top right of a GG table so GG sizes them all (or drag table corners so they match; largest is ${Math.round(fixed.width)}×${Math.round(fixed.height)}). ${this.#plan.message}`};
+    message:`Tables are different sizes: ${pick} (or drag table corners so they match; largest is ${Math.round(fixed.width)}×${Math.round(fixed.height)}). ${this.#plan.message}`};
+   else if(fixed&&this.#plan.mode!=='full')this.#plan={...this.#plan,...(mismatched?{mixedTableSizes:true}:{}),
+    message:`${this.#owners.size} tables do not fit at ${Math.round(fixed.width)}×${Math.round(fixed.height)}${mismatched?' (the largest open table)':''}: ${pick}. Tables stay where they are until then.`};
    this.#planKey=signature;
   }
   return this.#plan;
