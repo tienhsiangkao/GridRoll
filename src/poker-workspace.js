@@ -53,16 +53,16 @@ export function fitPokerUtilitySlot(region,info={},scale=1) {
 const TOOL_PRIORITY=['notes','replay','challenge'];
 function fixedArrangements(work,count,capacity,cell){
   const out=[],seen=new Set();
-  const add=(rects)=>{
+  const add=(rects,regular=false)=>{
     const key=JSON.stringify(rects);if(seen.has(key))return;seen.add(key);
     const width=Math.max(...rects.map(r=>r.x+r.width))-work.x,height=Math.max(...rects.map(r=>r.y+r.height))-work.y;
-    if(width<=work.width&&height<=work.height)out.push({rects,width,height});
+    if(width<=work.width&&height<=work.height)out.push({rects,width,height,regular});
   };
   // The regular grid first: on a tie it keeps today's arrangement.
   const rows=Math.min(capacity.rows,count),columns=Math.ceil(count/rows),grid=[];
   for(let column=0;column<columns;column++)for(let row=0;row<rows;row++)
     grid.push({x:work.x+column*cell.width,y:work.y+row*cell.height,width:cell.width,height:cell.height});
-  add(grid.slice(0,count));
+  add(grid.slice(0,count),true);
   for(let perRow=count;perRow>=1;perRow--){
     if(perRow*cell.width>work.width||Math.ceil(count/perRow)*cell.height>work.height)continue;
     const rects=[];
@@ -101,6 +101,9 @@ function bestFixedArrangement(work,count,capacity,cell,size,gap,scale){
     const rank=[slots.notes,slots.replay,null,slots.challenge].map(Boolean);
     rank[2]=panelsFit(work,arrangement.rects,slots,scale);
     const score=rank.reduce((n,v)=>n*2+(v?1:0),0);
+    // The regular grid (3×3 for nine tables, as on Windows) wins whenever it
+    // docks the notes and hand history and leaves room for the panels.
+    if(arrangement.regular&&score>=0b1110)return {...arrangement,slots,score};
     if(!best||score>best.score)best={...arrangement,slots,score};
   }
   return best;
@@ -111,14 +114,21 @@ function bestFixedArrangement(work,count,capacity,cell,size,gap,scale){
 export const ggTableHeight=width=>Math.round(width*200/290+28.8);
 // Largest GG table size that docks the notes and hand history windows and
 // leaves room for the clock and focus panel, or null.
+// The regular grid's size counts unless another shape gives tables at least
+// 5% wider (gg-custom-layout.js writes GG layouts by the same rule).
+export const REGULAR_GRID_MARGIN=1.05;
 function largestFixedTable(work,count,capacity,cell,size,gap,scale){
+  let any=null;
   for(let width=work.width;width>=200;width--){
+    if(any&&any.width>=width*REGULAR_GRID_MARGIN)break;
     const candidate={width,height:ggTableHeight(width)};
     if(!fixedArrangements(work,count,capacity,candidate).length)continue;
     const best=bestFixedArrangement(work,count,capacity,candidate,size,gap,scale);
-    if(best?.slots.notes&&best.slots.replay&&best.score>=0b1110)return candidate;
+    if(!(best?.slots.notes&&best.slots.replay&&best.score>=0b1110))continue;
+    if(best.regular)return candidate;
+    any||=candidate;
   }
-  return null;
+  return any;
 }
 // macOS: GridRoll writes one GG Custom Layout per table count the user plays
 // (4, 6, 8 and 9 tables; GG keeps at most four layouts), named "GridRoll N".
@@ -151,6 +161,7 @@ function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale){
   const columns=new Set(tableRects.map(r=>r.x)).size,rows=new Set(tableRects.map(r=>r.y)).size;
   return {mode:'full',scaleFactor:scale,tableArea:{x:work.x,y:work.y,width,height},tableRects,
     grid:{rows,columns},dock:'mixed',utilities:regions[0]||null,slots,utilityRegions:regions,fixedTableSize:{...cell},
+    ...(best.regular?{regularGrid:true}:{}),
     ...(bracket?{ggLayoutName:bracket.name}:{}),
     ...(docked<3?{toolsLimited:true}:{}),
     ...(resize?{largestTableSize:resize}:{}),

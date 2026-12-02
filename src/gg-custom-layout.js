@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { calculatePokerWorkspace, tableBracket, ggTableHeight, GG_LAYOUT_COUNTS } from './poker-workspace.js';
+import { calculatePokerWorkspace, tableBracket, ggTableHeight, GG_LAYOUT_COUNTS, REGULAR_GRID_MARGIN } from './poker-workspace.js';
 
 export const GRIDROLL_LAYOUT_NAME = 'GridRoll';
 const BRAND_FOLDERS = ['com.nsuslab.ncf.launcher.live.mbp', 'com.nsuslab.ncf.launcher.live.ggpcom'];
@@ -57,12 +57,11 @@ const rectsCache = new Map();
 export function gridRollTableRects(work, count = 4) {
   const key = JSON.stringify([work.x, work.y, work.width, work.height, count]);
   if (rectsCache.has(key)) return rectsCache.get(key)?.map((r) => ({ ...r })) ?? null;
-  const fits = (width) => {
+  const plan = (width) => {
     const size = { width, height: ggTableHeight(width) };
-    const plan = calculatePokerWorkspace(work, count, { tableMinimum: size, tableFixed: size, automaticPolicy: true });
-    return plan.mode === 'full' && plan.slots?.notes && plan.slots?.replay && plan.tableRects?.length === count ? plan.tableRects : null;
+    const p = calculatePokerWorkspace(work, count, { tableMinimum: size, tableFixed: size, automaticPolicy: true });
+    return p.mode === 'full' && p.slots?.notes && p.slots?.replay && p.tableRects?.length === count ? p : null;
   };
-  // Coarse steps down to the first fit, then one pixel at a time back up.
   // Start at the widest table for which `count` tables fit at all.
   let top = 560;
   for (let rows = 1; rows <= count; rows++) {
@@ -70,16 +69,27 @@ export function gridRollTableRects(work, count = 4) {
     const byHeight = Math.floor((work.height / rows - 28.8) * 290 / 200);
     top = Math.max(top, Math.min(byWidth, byHeight));
   }
-  let best = null, width = top;
-  for (; width >= 560; width -= 16) if ((best = fits(width))) break;
-  for (let wider = width + 1; best && wider < width + 16 && wider <= work.width; wider++) {
-    const rects = fits(wider);
-    if (!rects) break;
-    best = rects;
-  }
-  rectsCache.set(key, best);
+  // Coarse steps down to the first fit, then one pixel at a time back up.
+  const largest = (fits) => {
+    let found = null, width = top;
+    for (; width >= 560; width -= 16) if ((found = fits(width))) break;
+    for (let wider = width + 1; found && wider < width + 16 && wider <= work.width; wider++) {
+      const next = fits(wider);
+      if (!next) break;
+      found = next;
+    }
+    return found;
+  };
+  // The regular grid (2×2, 2×3, 3×3, as on Windows) unless another shape
+  // gives tables at least 5% wider (four tables as three on top and one
+  // below on a scaled 14" screen, for example).
+  const any = largest(plan);
+  const regular = largest((width) => { const p = plan(width); return p?.regularGrid ? p : null; });
+  const best = regular && !(any && any.tableRects[0].width >= regular.tableRects[0].width * REGULAR_GRID_MARGIN) ? regular : any;
+  const rects = best?.tableRects.map((r) => ({ ...r })) ?? null;
+  rectsCache.set(key, rects);
   if (rectsCache.size > 16) rectsCache.delete(rectsCache.keys().next().value);
-  return best?.map((r) => ({ ...r })) ?? null;
+  return rects?.map((r) => ({ ...r })) ?? null;
 }
 
 const emptyItem = (item) => !item?.name && !(item?.tableBounds?.length);

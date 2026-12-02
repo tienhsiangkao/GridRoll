@@ -185,7 +185,7 @@ test('layouts for 4, 6, 8 and 9 tables; fewer tables use the next one up; 10 or 
 });
 
 test('largest tables per layout on the MacBook (native) and a 4K screen, tools always docked', () => {
-  assert.deepEqual(sizes(mbp), ['GridRoll 4 4×1275×908', 'GridRoll 6 6×1017×730', 'GridRoll 8 8×1007×723', 'GridRoll 9 9×864×625']);
+  assert.deepEqual(sizes(mbp), ['GridRoll 4 4×1275×908', 'GridRoll 6 6×1017×730', 'GridRoll 8 8×1007×723', 'GridRoll 9 9×850×615']);
   // 4K: the four-table size matches the Windows 4K layout (1467 wide).
   assert.deepEqual(sizes(uhd), ['GridRoll 4 4×1467×1041', 'GridRoll 6 6×992×713', 'GridRoll 8 8×989×711', 'GridRoll 9 9×978×703']);
   assert.deepEqual(sizes(work), ['GridRoll 4 4×685×501', 'GridRoll 6 6×575×425'], 'scaled MacBook: 8+ tables cannot be 560 wide with the tools docked');
@@ -195,6 +195,16 @@ test('largest tables per layout on the MacBook (native) and a 4K screen, tools a
     assert.ok(plan.slots.notes && plan.slots.replay && plan.slots.challenge, `${rects.length} tables dock all tools`);
     assert.equal(plan.largestTableSize, undefined, 'already the largest');
   }
+});
+
+test('nine tables are a 3×3 grid as on Windows, even where a lopsided shape is 14 px wider', () => {
+  const perColumn = (rects) => [...new Set(rects.map((r) => r.x))].map((x) => rects.filter((r) => r.x === x).length);
+  for (const w of [mbp, uhd]) {
+    const byName = Object.fromEntries(gridRollLayouts(w).map((l) => [l.name, perColumn(l.rects)]));
+    assert.deepEqual(byName, { 'GridRoll 4': [2, 2], 'GridRoll 6': [2, 2, 2], 'GridRoll 8': [3, 3, 2], 'GridRoll 9': [3, 3, 3] });
+  }
+  // A shape at least 5% larger still wins: four tables on the scaled 14" screen.
+  assert.deepEqual(perColumn(gridRollLayouts(work)[0].rects), [2, 1, 1]);
 });
 
 test('within a layout tables and tools keep their places as tables open, as GG fills the slots in order', () => {

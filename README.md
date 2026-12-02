@@ -50,10 +50,11 @@ Bankroll Challenge docked, for the current screen and resolution:
 | 4 | 1275×908, 2×2 | 1467×1041, 2×2 |
 | 6 | 1017×730, 2×3 | 992×713, 2×3 |
 | 8 | 1007×723 | 989×711 |
-| 9 | 864×625 | 978×703, 3×3 |
+| 9 | 850×615, 3×3 | 978×703, 3×3 |
 
-Fewer tables use the next layout up (5 tables: GridRoll 6); 10 or more
-tables have no layout and open at GG's own size.
+Layouts are regular grids as on Windows unless another shape gives tables
+at least 5% wider. Fewer tables use the next layout up (5 tables: GridRoll
+6); 10 or more tables have no layout and open at GG's own size.
 GG fills the current layout's slots in order as tables open, so tables and
 tools keep their places within a layout. GG starts with the layout for the
 most tables you had in your last GG session. GG switches layouts only from
