@@ -103,3 +103,38 @@ test('only GG layout files that exist are used', () => {
   fs.writeFileSync(path.join(folder, '.custom_layout'), JSON.stringify(fresh()));
   assert.deepEqual(ggCustomLayoutFiles(home), [path.join(folder, '.custom_layout')]);
 });
+
+test("GG's screen goes into custom layout mode with the layout, once, and other screens stay as they are", async () => {
+  const { ggScreenKey } = await import('../src/gg-custom-layout.js');
+  const file = tmpFile(fresh());
+  const bounds = path.join(path.dirname(file), '.windowBounds');
+  const screenBounds = { x: 0, y: 0, width: 2056, height: 1329 };
+  const windowBounds = { [ggScreenKey(screenBounds)]: { mode: { value: 'DEFAULT' }, tileTemplates: [], postLoadRestoreActive: false },
+    '(x=0, y=0, w=3840, h=2160)': { mode: { value: 'TILE' } }, main: { x: 1, y: 2 } };
+  fs.writeFileSync(bounds, JSON.stringify(windowBounds));
+  const [first] = syncGgCustomLayout({ work, screenBounds, files: [file], running: () => false });
+  assert.equal(first.customMode, true);
+  const after = JSON.parse(fs.readFileSync(bounds, 'utf8'));
+  assert.deepEqual(after[ggScreenKey(screenBounds)], { ...windowBounds[ggScreenKey(screenBounds)], mode: { value: 'CUSTOM_LAYOUT' } });
+  assert.deepEqual(after['(x=0, y=0, w=3840, h=2160)'], { mode: { value: 'TILE' } });
+  assert.deepEqual(after.main, { x: 1, y: 2 });
+  assert.deepEqual(JSON.parse(fs.readFileSync(`${bounds}.gridroll-backup`, 'utf8')), windowBounds);
+  // The user picks Tile in GG afterwards: GridRoll leaves that alone.
+  after[ggScreenKey(screenBounds)].mode = { value: 'TILE' };
+  fs.writeFileSync(bounds, JSON.stringify(after));
+  assert.deepEqual(syncGgCustomLayout({ work, screenBounds, files: [file], running: () => false }), []);
+  assert.equal(JSON.parse(fs.readFileSync(bounds, 'utf8'))[ggScreenKey(screenBounds)].mode.value, 'TILE');
+});
+
+test('a layout written before modes were set gets the mode once', () => {
+  const file = tmpFile(fresh());
+  writeGridRollLayout(file, { rects: gridRollTableRects(work, 4), work });
+  const bounds = path.join(path.dirname(file), '.windowBounds');
+  const screenBounds = { x: 0, y: 0, width: 2056, height: 1329 };
+  fs.writeFileSync(bounds, JSON.stringify({ '(x=0, y=0, w=2056, h=1329)': { mode: { value: 'DEFAULT' } } }));
+  const [result] = syncGgCustomLayout({ work, screenBounds, files: [file], running: () => false });
+  assert.equal(result.changed, false);
+  assert.equal(result.customMode, true);
+  assert.equal(JSON.parse(fs.readFileSync(bounds, 'utf8'))['(x=0, y=0, w=2056, h=1329)'].mode.value, 'CUSTOM_LAYOUT');
+  assert.deepEqual(syncGgCustomLayout({ work, screenBounds, files: [file], running: () => false }), []);
+});

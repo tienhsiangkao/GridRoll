@@ -109,6 +109,30 @@ export function writeGridRollLayout(file, options) {
   return { index: result.index, backup };
 }
 
+/** GG's key for a screen in AA.Storage/.windowBounds. */
+export const ggScreenKey = (b) => `(x=${b.x}, y=${b.y}, w=${b.width}, h=${b.height})`;
+
+/**
+ * GG uses the current Custom Layout only while the screen's position mode is
+ * CUSTOM_LAYOUT (GG's WindowPosition: on load it activates the layout, and
+ * each new table then goes into the next empty slot). Sets that mode for one
+ * screen in a .windowBounds file; false when the screen is not in the file.
+ */
+export function setGgCustomLayoutMode(file, screenBounds) {
+  const text = fs.readFileSync(file, 'utf8');
+  const stored = JSON.parse(text);
+  const entry = stored[ggScreenKey(screenBounds)];
+  if (!entry || typeof entry !== 'object') return false;
+  if (entry.mode?.value === 'CUSTOM_LAYOUT') return true;
+  entry.mode = { value: 'CUSTOM_LAYOUT' };
+  const backup = `${file}.gridroll-backup`;
+  if (!fs.existsSync(backup)) fs.writeFileSync(backup, text);
+  const temporary = `${file}.gridroll-${process.pid}`;
+  fs.writeFileSync(temporary, JSON.stringify(stored, null, 4));
+  fs.renameSync(temporary, file);
+  return true;
+}
+
 /** True while any GG client (GGnet) runs; GG then owns the layout file. */
 export function ggRunning() {
   try { execFileSync('/usr/bin/pgrep', ['-x', 'GGnet'], { stdio: 'ignore' }); return true; }
@@ -119,7 +143,7 @@ export function ggRunning() {
  * Keep the GridRoll layout in each GG layout file current for this work
  * area. Does nothing while GG runs. Returns what it wrote, for the log.
  */
-export function syncGgCustomLayout({ work, count = 4, files = ggCustomLayoutFiles(), running = ggRunning } = {}) {
+export function syncGgCustomLayout({ work, screenBounds = null, count = 4, files = ggCustomLayoutFiles(), running = ggRunning } = {}) {
   if (!files.length || running()) return [];
   const rects = gridRollTableRects(work, count);
   if (!rects) return [];
@@ -128,10 +152,19 @@ export function syncGgCustomLayout({ work, count = 4, files = ggCustomLayoutFile
     try {
       const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
       const next = withGridRollLayout(stored, { rects, work });
-      if (!next || JSON.stringify(next.stored) === JSON.stringify(stored)) continue;
+      if (!next) continue;
+      const bounds = path.join(path.dirname(file), '.windowBounds');
+      const changed = JSON.stringify(next.stored) !== JSON.stringify(stored);
+      // The mode is set when the layout is (re)written, and once for a layout
+      // written before GridRoll set modes (no .windowBounds backup yet). If the
+      // user later picks Tile or Cascade in GG, that choice then stays.
+      const needsMode = !!screenBounds && fs.existsSync(bounds) && (changed || !fs.existsSync(`${bounds}.gridroll-backup`));
+      if (!changed && !needsMode) continue;
       if (running()) break;
-      const result = writeGridRollLayout(file, { rects, work });
-      if (result) written.push({ file, ...result, rects });
+      const result = changed ? writeGridRollLayout(file, { rects, work }) : { index: next.index, backup: `${file}.gridroll-backup` };
+      if (!result) continue;
+      const customMode = needsMode ? setGgCustomLayoutMode(bounds, screenBounds) : false;
+      written.push({ file, ...result, rects, customMode, changed });
     } catch (error) { written.push({ file, error: String(error?.message || error) }); }
   }
   return written;

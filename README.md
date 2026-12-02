@@ -44,8 +44,10 @@ macOS does not let other apps resize GG tables, but GG sizes them itself from
 its Custom Layouts. While GG is closed, GridRoll keeps a layout named
 **GridRoll** in GG's first free Custom Layout slot (never one of yours) with
 the largest four tables that leave the notes and hand history docked, and
-makes it GG's current layout. If GG does not apply it when tables open, pick
-"GridRoll" from the layout button on a table. GG's file as it was is kept
+makes it GG's current layout, with GG's layout mode set to it, so tables GG
+opens next go straight into its slots. Tables already open move when you pick
+"GridRoll" from the layout button (top right of a table). If you later pick
+Tile or Cascade there, GridRoll leaves that choice alone. GG's file as it was is kept
 next to it as `.custom_layout.gridroll-backup`.
 Everything else works as on Windows.
 

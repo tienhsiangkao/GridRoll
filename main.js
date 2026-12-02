@@ -2072,9 +2072,9 @@ function startGgLayoutSync(){
   const tick=async()=>{
     try{
       const {syncGgCustomLayout}=await import('./src/gg-custom-layout.js');
-      for(const r of syncGgCustomLayout({work:screen.getPrimaryDisplay().workArea}))
+      for(const r of syncGgCustomLayout({work:screen.getPrimaryDisplay().workArea,screenBounds:screen.getPrimaryDisplay().bounds}))
         r.error?console.error('[gg-layout] Could not write',r.file,r.error):
-          console.log(`[gg-layout] Wrote the GridRoll layout to slot ${r.index+1} of ${r.file} (backup ${r.backup})`);
+          console.log(`[gg-layout] Wrote the GridRoll layout to slot ${r.index+1} of ${r.file} (backup ${r.backup}); custom layout mode ${r.customMode?'on':'not set (screen not in GG file)'}`);
     }catch(error){console.error('[gg-layout]',error?.message||error);}
   };
   void tick();
