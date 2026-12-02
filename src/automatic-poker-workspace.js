@@ -41,9 +41,15 @@ export class AutomaticPokerWorkspace {
    const f=this.#fixed.get(k);
    if(!f)fixed=null;else if(fixed)for(const d of ['width','height'])fixed[d]=Math.max(fixed[d],f[d]);
   }
-  const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,fixed,profile]);
+  // macOS: GridRoll cannot equalize fixed-size tables. Cells use the largest
+  // table so nothing overlaps, and the plan says the sizes differ.
+  const mismatched=!!fixed&&[...this.#owners.keys()].some(k=>{const f=this.#fixed.get(k);
+   return Math.abs(f.width-fixed.width)>2||Math.abs(f.height-fixed.height)>2;});
+  const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,fixed,mismatched,profile]);
   if(signature!==this.#planKey){
    this.#plan=calculatePokerWorkspace(monitor.workArea,this.#owners.size,{scaleFactor:monitor.scaleFactor,tableMinimum:minimum,tableFixed:fixed,profile,automaticPolicy:true});
+   if(mismatched&&this.#plan.mode==='full')this.#plan={...this.#plan,mixedTableSizes:true,
+    message:`Tables are different sizes: drag table corners so they all match (largest is ${Math.round(fixed.width)}×${Math.round(fixed.height)}). ${this.#plan.message}`};
    this.#planKey=signature;
   }
   return this.#plan;

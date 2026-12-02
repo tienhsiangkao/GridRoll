@@ -84,3 +84,15 @@ test('explicit shared replay region stacks same-size windows exactly without mov
   b.bounds.x=50;f.manager.sync([b,c],f.plan,400);f.manager.sync([c,b],f.plan,800);
   assert.deepEqual(c.bounds,b.bounds);assert.equal(f.moves.length,4);
 });
+
+test('a tool a macOS fixed-size plan leaves out is left alone without an error; a full slot still reports',()=>{
+  const f=fixture(),errors=[];f.manager.error=e=>errors.push(e.message);
+  const notes=f.make('PlayerOne'),start={...notes.bounds};
+  const fixedPlan={...f.plan,fixedTableSize:{width:850,height:615},slots:{}};
+  f.manager.sync([notes],fixedPlan,0);
+  assert.deepEqual(notes.bounds,start);assert.equal(f.moves.length,0);assert.deepEqual(errors,[]);
+  f.plan.sharedRoles=[];
+  const a=f.make('HH  Rush & Cash'),b=f.make('HH  Rush & Cash'),withReplay={...f.plan,fixedTableSize:{width:575,height:416}};
+  f.manager.sync([a,b],withReplay,100);
+  assert.equal(errors.length,1,'a second hand history with its slot taken is still reported');
+});

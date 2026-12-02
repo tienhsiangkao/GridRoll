@@ -31,6 +31,7 @@ anything under `~/Library/Application Support/`). node-gyp's `make` build of
 | `npm run test:unit` | `node --test`: pure logic (layout planner, RNG state, classifiers, ...) | Yes |
 | `npm run test:renderer` / `test:settings` / `test:clock` | Electron UI harnesses for the overlay, settings and clock pages | Yes |
 | `npm run test:startup` / `test:attachment` / `test:automatic` / `test:workspace` | Start the real main process against live Win32 windows | No |
+| `npm run test:mac-live` | Start the real main process against live fake GG windows (macOS counterpart of the four above; see below) | macOS only |
 | `npm start` | Launch the app | Yes (allow Electron under Accessibility first, see below) |
 | `npm run dist` | Build `release-<version>/GridRoll-<version>.exe` | Build on Windows |
 | `npm run dist:mac` | Build `release-<version>/GridRoll-<version>-arm64.dmg` | Build on the Mac |
@@ -88,6 +89,32 @@ Everything else (layout planner, table ordering, RNG state, stake parsing,
 session clock, overlay sizing) is plain JavaScript and is covered by
 `npm run test:unit` on any platform. The macOS window layer is tested through a
 fake native module (`tests/macos-*.test.js`), so those tests run on Windows too.
+
+### macOS live harness (`npm run test:mac-live`)
+
+`tools/mac-live-harness.mjs` runs `tests/macos-live-harness.cjs` twice, as the
+macOS counterpart of the Windows main-process harnesses. Each run starts the
+real `main.js` with its own settings folder and opens fake GG clients
+(`tests/fixtures/mac-fake-gg.cjs`, separate Electron processes whose windows,
+like GG's on macOS, cannot be resized by other apps). GridRoll only sees those
+windows: real GG tables and other apps are never read or moved.
+
+- `attachment`: overlays appear on a visible table, follow it, hide and come
+  back with it, hide under a covering window (the plaque and frame too), the
+  plaque's text and colour follow the stake, the hand history window gets no
+  overlays, and closing a table removes every overlay.
+- `automatic` (the Mac default settings: Automatic, gap 0, Lock layout, shared
+  clock, Session focus): four tables go to equal, disjoint slots sorted by
+  stake from the top-left and are never resized; tool windows dock only in
+  free space and never cover a table; Lock layout snaps windows back; a title
+  change moves nothing; tables of different sizes are reported; six tables
+  reflow and returning to four gives the same slots; Playing minimizes the
+  unrelated window, never a table, and Pause restores it.
+
+It needs Accessibility for the development `Electron.app` (the runner starts it
+with `open`, so macOS asks for Electron rather than the terminal). Fake windows
+appear on screen for about a minute: leave the mouse alone while it runs. It is
+not part of `npm test` because it takes over the screen.
 
 ## Making a release
 

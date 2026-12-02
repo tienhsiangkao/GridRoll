@@ -85,7 +85,7 @@ own settings alone.
 | Resize tables to fit the layout | Yes | No: GGPoker refuses it; tables keep your size |
 | Develop and run unit tests | Yes | Yes |
 | Electron UI harnesses | Yes | Yes |
-| Main-process harnesses (real windows) | Yes | No (Win32 only) |
+| Main-process harnesses (real windows) | Yes | `npm run test:mac-live` (fake GG windows) |
 | Build | `npm run dist` (`.exe`) | `npm run dist:mac` (`.dmg`) |
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for setup on either platform.

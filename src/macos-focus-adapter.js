@@ -29,7 +29,9 @@ export function createMacFocusAdapter(windowManager) {
     // matched pid + path + id, which identifies the same live window.
     hasTag: (win, cookie) => !tags.has(win.id) || tags.get(win.id) === cookie,
     untag: (win) => { tags.delete(win.id); },
-    minimize: (win) => win.minimize() && win.isMinimized(),
+    // Accessibility accepting the minimize is the success signal; the window
+    // server only reports it off screen once the animation ends.
+    minimize: (win) => win.minimize(),
     restore: (win, saved) => saved === 'minimized' && win.restore()
   };
 }

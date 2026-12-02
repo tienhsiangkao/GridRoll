@@ -35,7 +35,11 @@ export class WorkspaceManager {
           const slotKey=keys.find(k=>(shared||!used.has(k))&&fitPokerUtilitySlot(plan.slots[k],info,plan.scaleFactor));
           if(!slotKey){
             const capacityKey=JSON.stringify([identity,keys.map(k=>plan.slots[k])]);
-            if(this.capacityErrors.get(win.id)!==capacityKey){this.capacityErrors.set(win.id,capacityKey);this.error(new Error(`No free compatible ${role} slot; window left unchanged.`));}
+            // macOS fixed-size tables leave room only for the tools that fit;
+            // a tool the plan left out on purpose is not an error (the plan's
+            // message explains it). Windows plans always reserve every tool.
+            const leftOut=!!plan.fixedTableSize&&keys.every(k=>!plan.slots[k]);
+            if(!leftOut&&this.capacityErrors.get(win.id)!==capacityKey){this.capacityErrors.set(win.id,capacityKey);this.error(new Error(`No free compatible ${role} slot; window left unchanged.`));}
             this.assigned.delete(win.id);this.drift.delete(win.id);continue;
           }
           binding={identity,slotKey,pid:win.processId};this.bindings.set(win.id,binding);used.add(slotKey);

@@ -23,6 +23,7 @@ for (const script of uiHarnesses) runScript(script);
 
 if (!isWindows) {
   console.log(`\nSkipped ${windowsHarnesses.join(', ')}: these start the real main process against live Win32 windows and need Windows.`);
+  if (process.platform === 'darwin') console.log('On macOS, `npm run test:mac-live` runs the real main process against live fake GG windows (it puts windows on screen, so it is not part of npm test).');
   process.exit(0);
 }
 for (const script of windowsHarnesses) runScript(script);

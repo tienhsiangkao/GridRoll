@@ -17,6 +17,13 @@ All notable changes to GridRoll are listed here. The format follows
 - macOS client detection: GG clients by their `GGnet` table process (checked
   with GGPoker and GG扑克) and CoinPoker by its Unity game app (not yet tried
   with live CoinPoker tables).
+- `npm run test:mac-live`: the macOS counterpart of the Windows main-process
+  harnesses. It starts the real app against fake GG windows and checks
+  overlays, covering, the Automatic layout, Lock layout, table-count changes
+  and Playing mode (see `DEVELOPMENT.md`).
+- macOS Automatic workspace: when tables are different sizes (GridRoll cannot
+  resize them on macOS), the layout message in Settings says so and gives the
+  largest size. Slots use the largest table, so nothing overlaps.
 
 ### Changed
 - On macOS, GGPoker does not allow other apps to resize its tables, so tables
@@ -60,10 +67,15 @@ All notable changes to GridRoll are listed here. The format follows
 - macOS: GG tool windows are never docked over a table. When tables at their
   own size leave no room for the hand history window, it stays where you put
   it and the layout message says how wide tables must be for it to dock
-  (575 px for four tables on a 14" MacBook Pro screen).
+  (575 px for four tables on a 14" MacBook Pro screen). A tool that does not
+  fit is left where it is without logging an error.
 - macOS: overlays now show on tables that are in front. The window list was
   read in the wrong order, so tables counted as covered (numbers hidden) while
   their stake frames could draw over windows that were actually on top.
+- macOS: Playing mode minimizes other apps' windows again and Pause restores
+  them. GridRoll treated a window as not minimized while macOS was still
+  animating it, and an app's first, slow Accessibility answer was taken as
+  "no windows" for a second; both dropped the window from the restore list.
 
 ### Documentation
 - `DEVELOPMENT.md`: results of the first run on a Mac, plus two macOS setup

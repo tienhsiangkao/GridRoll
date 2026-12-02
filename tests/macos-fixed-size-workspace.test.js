@@ -87,6 +87,18 @@ test('the workspace session plans fixed-size Mac tables at their own size',()=>{
   assert.deepEqual(plan.fixedTableSize,{width:850,height:615});
 });
 
+test('tables of different sizes keep disjoint cells and the plan says they differ',()=>{
+  const tables=[1,2,3,4].map(id=>table(id));
+  tables[0].info={className:'',resizable:false,min:{width:742,height:541},max:{width:742,height:541}};
+  const {plan}=settle(new AutomaticPokerWorkspace(),tables,adapter());
+  assert.equal(plan.mode,'full');
+  assert.equal(plan.mixedTableSizes,true);
+  assert.match(plan.message,/different sizes.*850×615/);
+  assert.ok(plan.tableRects.every(r=>r.width===850&&r.height===615),'cells fit the largest table');
+  const equal=settle(new AutomaticPokerWorkspace(),[1,2,3,4].map(id=>table(id)),adapter()).plan;
+  assert.equal(equal.mixedTableSizes,undefined);
+});
+
 test('resizable tables keep the regular planner',()=>{
   const {plan}=settle(new AutomaticPokerWorkspace(),[1,2,3,4].map(id=>table(id,{resizable:true})),adapter());
   assert.equal(plan.fixedTableSize,undefined);

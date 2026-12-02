@@ -7,7 +7,7 @@
 // scale factor of 1 and no physical-pixel conversion happens here.
 import path from 'node:path';
 
-const SNAPSHOT_MS = 100, AX_MS = 1000, STATE_MS = 250;
+const SNAPSHOT_MS = 100, AX_MS = 1000, STATE_MS = 250, MINIMIZE_SETTLE_MS = 2000;
 
 // `titleFromAccessibility(path)` limits Accessibility title reads to the apps
 // that need them (poker clients). Every AX read is a round trip to that app,
@@ -35,9 +35,11 @@ export function createMacWindowManager(native, { screen = null, now = () => perf
     }
     return paths.get(pid);
   }
-  function axWindows(pid) {
+  function axWindows(pid, fresh = false) {
     const cached = axCache.get(pid);
-    if (cached && now() - cached.at <= AX_MS) return cached.windows;
+    // An empty answer is often a timeout (the first Accessibility call to an
+    // app that just started), so it is only trusted briefly.
+    if (!fresh && cached && now() - cached.at <= (cached.windows.size ? AX_MS : STATE_MS)) return cached.windows;
     if (cached) for (const ref of cached.windows.values()) native.release(ref);
     let entries = [];
     try { if (native.isTrusted()) entries = native.axWindows(pid); } catch {}
@@ -47,6 +49,13 @@ export function createMacWindowManager(native, { screen = null, now = () => perf
     return windows;
   }
   const axRef = (win) => axWindows(win.processId).get(win.id) || null;
+  // For actions (minimize, restore, move): a missing reference is asked for
+  // again rather than taken from the cache.
+  function actionRef(win) {
+    let ref = axRef(win);
+    for (let attempt = 0; !ref && attempt < 2; attempt++) ref = axWindows(win.processId, true).get(win.id) || null;
+    return ref;
+  }
   function cachedState(id, name, read, maxAge = STATE_MS) {
     const k = `${id}:${name}`, hit = states.get(k);
     if (hit && now() - hit.at <= maxAge) return hit.value;
@@ -121,7 +130,10 @@ export function createMacWindowManager(native, { screen = null, now = () => perf
     }
     isMinimized() {
       const current = info(this.id);
-      if (!current || current.onscreen) return false;
+      // The window server keeps reporting a window on screen for most of a
+      // second while the minimize animation runs; Accessibility already knows.
+      const animating = this.minimizedAt != null && now() - this.minimizedAt < MINIMIZE_SETTLE_MS;
+      if (!current || (current.onscreen && !animating)) return false;
       return cachedState(this.id, 'minimized', () => {
         const ref = axRef(this);
         try { return ref ? native.minimized(ref) === true : false; } catch { return false; }
@@ -135,7 +147,7 @@ export function createMacWindowManager(native, { screen = null, now = () => perf
       }, AX_MS);
     }
     setBounds(rect) {
-      const ref = axRef(this);
+      const ref = actionRef(this);
       if (!ref) return false;
       const current = this.getBounds();
       const moved = (a, b) => Math.abs(a - b) > 0.5;
@@ -150,8 +162,11 @@ export function createMacWindowManager(native, { screen = null, now = () => perf
       return ok;
     }
     bringToTop() { const ref = axRef(this); if (ref) native.raise(ref); }
-    minimize() { const ref = axRef(this); const ok = !!ref && native.setMinimized(ref, true) === 0; forget(this.id); return ok; }
-    restore() { const ref = axRef(this); const ok = !!ref && native.setMinimized(ref, false) === 0; forget(this.id); return ok; }
+    minimize() {
+      const ref = actionRef(this), ok = !!ref && native.setMinimized(ref, true) === 0;
+      this.minimizedAt = ok ? now() : null; forget(this.id); return ok;
+    }
+    restore() { const ref = actionRef(this); const ok = !!ref && native.setMinimized(ref, false) === 0; this.minimizedAt = null; forget(this.id); return ok; }
     getMonitor() { return monitorFor(this.getBounds()); }
   }
 

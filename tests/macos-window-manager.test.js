@@ -180,3 +180,20 @@ test('window order comes from the on-screen list, with off-screen windows after 
   const all=[{id:6019,owner:'Finder'},{id:5760,owner:'GG'},{id:5790,owner:'GG minimized'},{id:4891,owner:'Claude'}];
   assert.deepEqual(mergeWindowLists(onscreen,all).map(w=>w.id),[4891,5760,6019,5790]);
 });
+
+test('minimize asks Accessibility again when the first answer is empty and counts the animation as minimized',()=>{
+  const native=fakeNative(),realAx=native.axWindows;let empties=1;
+  // The first Accessibility call to a newly started app times out.
+  native.axWindows=pid=>empties-->0?[]:realAx(pid);
+  // The window server keeps the window on screen while the animation runs.
+  native.setMinimized=(ref,value)=>{native.calls.minimized.push({id:ref.id,value});return 0;};
+  const now=clock(),wm=manager(native,{now}),focus=createMacFocusAdapter(wm);
+  const notes=wm.getWindows().find(w=>w.id===900);
+  assert.equal(focus.minimize(notes),true,'an empty first answer is not cached for the action');
+  assert.equal(focus.inspect(notes).minimized,false,'AX not yet reporting minimized');
+  native.minimized=ref=>ref.id===900?true:false;now.advance(300);
+  assert.equal(focus.inspect(notes).minimized,true,'still on screen but minimizing');
+  assert.equal(focus.restore(notes,'minimized'),true);
+  now.advance(300);assert.equal(focus.inspect(notes).minimized,false,'restored windows on screen are not minimized');
+  assert.deepEqual(native.calls.minimized,[{id:900,value:true},{id:900,value:false}]);
+});

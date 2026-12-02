@@ -24,6 +24,7 @@
     "test:attachment": "electron tests/main-startup-harness.cjs . --overlay-lifecycle",
     "test:automatic": "electron tests/main-startup-harness.cjs . --automatic-layout",
     "test:workspace": "electron tests/main-startup-harness.cjs . --workspace-layout",
+    "test:mac-live": "node tools/mac-live-harness.mjs",
     "check:deps": "npm ls --depth=0",
     "audit": "npm audit --omit=dev",
     "dist": "electron-builder --win portable --publish=never",
