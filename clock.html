@@ -7,7 +7,7 @@
   <style>
     @font-face {
       font-family: 'Digital7';
-      src: url('./assets/fonts/digital-7.ttf') format('truetype');
+      src: url('./assets/fonts/digital-7.ttf') format('truetype'), url('../assets/fonts/digital-7.ttf') format('truetype'); /* dev checkout, then packaged Resources/assets (extraResources) */
       font-display: swap;
     }
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -60,22 +60,22 @@
       text-shadow: 0 0 4px rgba(0, 0, 0, 0.8), 0 0 8px rgba(0, 0, 0, 0.6);
       min-width: 8ch;
     }
-    #session-status,#break-status {font:12px/1.5 'Segoe UI',sans-serif;text-align:center;color:#ced6e2;-webkit-app-region:no-drag;}
+    #session-status,#break-status {font:12px/1.5 'Segoe UI',-apple-system,sans-serif;text-align:center;color:#ced6e2;-webkit-app-region:no-drag;}
     #session-status[hidden],#break-status[hidden] {display:none;}
     body.shared {font-size:36px;background:#151c26ed;border:1px solid #ffffff24;border-radius:12px;padding:6px;}
     body.shared .clock-container {gap:0;}
     body.shared .clock,body.shared .clock-utc {-webkit-app-region:drag;}
     body.break-notice:not(.shared) {font-size:min(17.8vw,calc(48vh - 14.4px));}
     #break-status {color:#efd68f;}
-    #break-status button {font:11px 'Segoe UI',sans-serif;border:1px solid #ffffff30;border-radius:4px;background:#ffffff0e;color:inherit;padding:2px 6px;margin:2px;cursor:pointer;-webkit-app-region:no-drag;}
+    #break-status button {font:11px 'Segoe UI',-apple-system,sans-serif;border:1px solid #ffffff30;border-radius:4px;background:#ffffff0e;color:inherit;padding:2px 6px;margin:2px;cursor:pointer;-webkit-app-region:no-drag;}
     body:not(.shared) #break-status button {display:none;}
     #play-controls {display:none;justify-content:center;padding:2px 0;-webkit-app-region:no-drag;}
     body.shared #play-controls {display:flex;}
-    #toggle-playing {font:600 12px/16px 'Segoe UI',sans-serif;background:#d2e7d5;color:#14201a;border:0;border-radius:5px;padding:3px 14px;cursor:pointer;-webkit-app-region:no-drag;}
+    #toggle-playing {font:600 12px/16px 'Segoe UI',-apple-system,sans-serif;background:#d2e7d5;color:#14201a;border:0;border-radius:5px;padding:3px 14px;cursor:pointer;-webkit-app-region:no-drag;}
     #toggle-playing.playing {background:#ffffff18;color:#eef2f7;}
     #toggle-playing:disabled {opacity:.55;cursor:default;}
-    #play-controls{gap:6px}#restore-layout{font:12px/16px "Segoe UI",sans-serif;background:#ffffff0e;color:#cfdae7;border:1px solid #ffffff30;border-radius:5px;padding:2px 8px;cursor:pointer;-webkit-app-region:no-drag}#restore-layout:disabled{opacity:.5;cursor:default}
-    #focus-status {font:11px/16px 'Segoe UI',sans-serif;color:#efd68f;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;text-align:center;-webkit-app-region:no-drag;}
+    #play-controls{gap:6px}#restore-layout{font:12px/16px "Segoe UI",-apple-system,sans-serif;background:#ffffff0e;color:#cfdae7;border:1px solid #ffffff30;border-radius:5px;padding:2px 8px;cursor:pointer;-webkit-app-region:no-drag}#restore-layout:disabled{opacity:.5;cursor:default}
+    #focus-status {font:11px/16px 'Segoe UI',-apple-system,sans-serif;color:#efd68f;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;text-align:center;-webkit-app-region:no-drag;}
     #focus-status[hidden] {display:none;}
     body.workspace {font-size:52px;}
     body.workspace .clock-container {display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:52px 36px 22px 26px 16px 26px;height:178px;}

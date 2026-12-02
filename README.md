@@ -31,8 +31,10 @@ CoinPoker, on Windows and macOS.
 
 On macOS, GGPoker does not let other apps resize its tables, so GridRoll moves
 tables into the layout at the size you give them (drag a table's corner to
-resize it). Smaller tables fit more per screen. Everything else works as on
-Windows.
+resize it). Tables are packed into the top-left of the screen and the space
+left over goes to GG's notes, hand replay and Bankroll Challenge windows, then
+GridRoll's clock and session focus panel, whichever fit. Smaller tables leave
+room for more. Everything else works as on Windows.
 
 ### Hotkeys
 

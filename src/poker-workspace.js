@@ -14,8 +14,13 @@ export function classifyPokerUtility(win,info={}) {
   let title;try{title=String(win.getTitle?.()??win.title??'').trim();}catch{return null;}
   if(title==='Bankroll Challenge Information')return 'challenge';
   if(/^HH\s+(?:Rush\s*&\s*Cash|NLH|PLO|Hold.?em)/i.test(title))return 'replay';
-  if(!title)return null;
   const close=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<=2;
+  // macOS has no window classes. GG's notes window is its fixed 404×582
+  // window there; it can be hidden between uses, so its title isn't required.
+  if(/[.]app\/Contents\/MacOS\/GGnet$/i.test(String(win.path||win.processPath||''))&&info.resizable===false&&
+    close(info.min?.width,404)&&close(info.min?.height,582)&&
+    close(info.max?.width,404)&&close(info.max?.height,582))return 'notes';
+  if(!title)return null;
   if(info.className==='ApolloRuntimeContentWindow'&&
     close(info.min?.width,404)&&close(info.min?.height,582)&&
     close(info.max?.width,404)&&close(info.max?.height,582))return 'notes';
@@ -37,7 +42,53 @@ export function fitPokerUtilitySlot(region,info={},scale=1) {
   return {...region,x:region.x+Math.floor((region.width-size.width)/2),...size};
 }
 
-export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={width:560,height:415},replayMinimum={width:898,height:700},replayCount=1,preferSixReviewLayout=false,automaticPolicy=false,profile={rows:0,columns:0,gap:0,margin:0}}={}) {
+// macOS: GG tables refuse programmatic resizing, so a plan that resizes them
+// into larger cells leaves no room for anything else. Keep every table at its
+// own (largest) size, put the grid in the top-left of the work area, and dock
+// the GG tools that fit into the free right/bottom bands in priority order.
+// GridRoll's own clock and focus panel then use whatever space is left
+// (owned-panel-layout.js). Returns null when the tables themselves don't fit.
+function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale){
+  // Column-first like the regular grid, but only the rows/columns in use:
+  // space a missing table would take is better spent on tools.
+  const grid={rows:Math.min(capacity.rows,count),columns:Math.ceil(count/capacity.rows)};
+  const width=grid.columns*cell.width,height=grid.rows*cell.height;
+  if(width>work.width||height>work.height)return null;
+  const tableRects=[];
+  for(let column=0;column<grid.columns;column++)for(let row=0;row<grid.rows;row++)
+    tableRects.push({x:work.x+column*cell.width,y:work.y+row*cell.height,width:cell.width,height:cell.height});
+  const right={x:work.x+width+gap,y:work.y,width:work.x+work.width-(work.x+width+gap),height:work.height};
+  const bottom={x:work.x,y:work.y+height+gap,width,height:work.y+work.height-(work.y+height+gap)};
+  // Right band fills top-down in columns; bottom band fills left-to-right in rows.
+  const bands=[{region:right,cursor:{x:right.x,y:right.y},span:0,vertical:true},
+    {region:bottom,cursor:{x:bottom.x,y:bottom.y},span:0,vertical:false}];
+  const fits=(r,region)=>r.x+r.width<=region.x+region.width&&r.y+r.height<=region.y+region.height;
+  const slots={};
+  for(const role of ['notes','replay','challenge']){
+    const s=size[role];
+    for(const band of bands){
+      if(band.region.width<=0||band.region.height<=0)continue;
+      let r={x:band.cursor.x,y:band.cursor.y,...s};
+      if(!fits(r,band.region)){
+        r=band.vertical?{x:band.cursor.x+band.span+gap,y:band.region.y,...s}:{x:band.region.x,y:band.cursor.y+band.span+gap,...s};
+        if(!fits(r,band.region))continue;
+        band.span=0;
+      }
+      slots[role]=r;
+      if(band.vertical){band.cursor={x:r.x,y:r.y+r.height+gap};band.span=Math.max(band.span,r.width);}
+      else{band.cursor={x:r.x+r.width+gap,y:r.y};band.span=Math.max(band.span,r.height);}
+      break;
+    }
+  }
+  const docked=Object.keys(slots).length,regions=[right,bottom].filter(r=>r.width>0&&r.height>0);
+  return {mode:'full',scaleFactor:scale,tableArea:{x:work.x,y:work.y,width,height},tableRects:tableRects.slice(0,count),
+    grid,dock:'mixed',utilities:regions[0]||null,slots,utilityRegions:regions,fixedTableSize:{...cell},
+    ...(docked<3?{toolsLimited:true}:{}),
+    message:docked<3?`${count} tables at their own size; ${docked?'some':'no'} GG tool windows fit beside them.`:
+      `${count} tables at their own size with all GG tool windows docked.`};
+}
+
+export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={width:560,height:415},tableFixed=null,replayMinimum={width:898,height:700},replayCount=1,preferSixReviewLayout=false,automaticPolicy=false,profile={rows:0,columns:0,gap:0,margin:0}}={}) {
   const scale=Number.isFinite(scaleFactor)&&scaleFactor>0?scaleFactor:1;
   const unavailable=()=>({mode:'unavailable',scaleFactor:scale,tableArea:null,tableRects:null,utilities:null,slots:{},
     message:'Equal-size tables and all poker tools cannot fit at their minimum sizes on this display; current positions are preserved.'});
@@ -62,6 +113,12 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
       .find(grid=>grid.rows*grid.columns>=count)
     : null;
   if(automaticPolicy&&!p.rows&&!p.columns&&!automaticGrid)return unavailable();
+  if(automaticPolicy&&automaticGrid&&replayCount===1&&tableFixed&&
+    ['width','height'].every(k=>Number.isFinite(tableFixed[k])&&tableFixed[k]>0)){
+    const cell={width:Math.ceil(tableFixed.width),height:Math.ceil(tableFixed.height)};
+    const plan=fixedSizeWorkspace(work,count,automaticGrid,cell,size,gap,scale);
+    return plan?{...plan,layout:'automatic-count-grid',workArea:{...work},sharedRoles:['replay']}:unavailable();
+  }
   const capacity=automaticGrid?automaticGrid.rows*automaticGrid.columns:count;
   const candidates=[];
   const add=(area,dock,makeSlots,utilityRegions)=>{

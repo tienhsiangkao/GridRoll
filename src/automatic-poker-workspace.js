@@ -9,34 +9,41 @@ const unavailable=message=>({mode:'unavailable',layout:'automatic-count-grid',ta
 // stay in the existing placement managers; this class only returns a plan.
 export class AutomaticPokerWorkspace {
  kind='automatic-counts';
- #owners=new Map();#minimums=new Map();#arrival=new Map();#nextOrder=1;
+ #owners=new Map();#minimums=new Map();#fixed=new Map();#arrival=new Map();#nextOrder=1;
  #pending=null;#plan=null;#planKey='';
  get active(){return this.#owners.size>0;}
  #ordered(){return [...this.#owners.values()].sort((a,b)=>b.level-a.level||a.order-b.order);}
  get reservations(){return this.#ordered().map((r,slot)=>({...r,slot,target:this.#plan?.tableRects?.[slot]?{...this.#plan.tableRects[slot]}:null}));}
- reset({preserveMinimums=false}={}){this.#owners.clear();this.#pending=null;this.#plan=null;this.#planKey='';this.#arrival.clear();this.#nextOrder=1;if(!preserveMinimums)this.#minimums.clear();}
+ reset({preserveMinimums=false}={}){this.#owners.clear();this.#pending=null;this.#plan=null;this.#planKey='';this.#arrival.clear();this.#nextOrder=1;if(!preserveMinimums){this.#minimums.clear();this.#fixed.clear();}}
  targetsFor(windows){
   if(this.#plan?.mode!=='full')return null;
   const targets=new Map(this.reservations.map(r=>[key(r),r.target]));
   return windows.map(w=>targets.get(key(w)));
  }
  #remember(win,adapter){
-  const identity=key(win);let minimum;
-  try{minimum=adapter.inspect(win)?.min;}catch{}
+  const identity=key(win);let info;
+  try{info=adapter.inspect(win);}catch{}
+  const minimum=info?.min;
   if(goodMinimum(minimum)){this.#minimums.delete(identity);this.#minimums.set(identity,{width:minimum.width,height:minimum.height});}
-  while(this.#minimums.size>512){const stale=[...this.#minimums.keys()].find(k=>!this.#owners.has(k));if(!stale)break;this.#minimums.delete(stale);}
+  // Only the macOS adapter reports resizable:false (GG refuses resizing there).
+  if(info?.resizable===false&&goodMinimum(info.max)){this.#fixed.delete(identity);this.#fixed.set(identity,{width:info.max.width,height:info.max.height});}
+  else if(goodMinimum(minimum))this.#fixed.delete(identity);
+  for(const map of [this.#minimums,this.#fixed])
+   while(map.size>512){const stale=[...map.keys()].find(k=>!this.#owners.has(k));if(!stale)break;map.delete(stale);}
   return this.#minimums.has(identity);
  }
  #geometry(monitor,profile){
   if(!this.active)return null;
-  const minimum={width:0,height:0};
+  const minimum={width:0,height:0};let fixed={width:0,height:0};
   for(const k of this.#owners.keys()){
    const m=this.#minimums.get(k);if(!m)return unavailable('Waiting for verified table size limits.');
    for(const d of ['width','height'])minimum[d]=Math.max(minimum[d],m[d]);
+   const f=this.#fixed.get(k);
+   if(!f)fixed=null;else if(fixed)for(const d of ['width','height'])fixed[d]=Math.max(fixed[d],f[d]);
   }
-  const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,profile]);
+  const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,fixed,profile]);
   if(signature!==this.#planKey){
-   this.#plan=calculatePokerWorkspace(monitor.workArea,this.#owners.size,{scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile,automaticPolicy:true});
+   this.#plan=calculatePokerWorkspace(monitor.workArea,this.#owners.size,{scaleFactor:monitor.scaleFactor,tableMinimum:minimum,tableFixed:fixed,profile,automaticPolicy:true});
    this.#planKey=signature;
   }
   return this.#plan;
@@ -108,7 +115,7 @@ export class AutomaticPokerWorkspace {
   }
   // A raw-hidden GG window can return with the same identity while its size
   // query temporarily fails. Keep its last verified constraints, bounded.
-  for(const map of [this.#minimums,this.#arrival]){
+  for(const map of [this.#minimums,this.#fixed,this.#arrival]){
    for(const k of map.keys())if(!this.#owners.has(k)&&!desired.has(k)&&!native.has(k)){
     const [pid,id]=k.split(':').map(Number);let dead=false;
     try{dead=adapter.isAlive({pid,id})===false;}catch{}

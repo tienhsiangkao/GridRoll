@@ -28,6 +28,14 @@ All notable changes to GridRoll are listed here. The format follows
   from Poker RNG's `poker-rng-overlays` folder. On first start the prototype's
   `settings.json` is copied in once; the prototype's own file is never
   modified. Windows keeps using `poker-rng-overlays` as before.
+- macOS Automatic workspace: tables keep their own size, packed top-left, and
+  the free space goes to GG's notes, hand replay and Bankroll Challenge windows
+  (whichever fit, docked in that order), then GridRoll's clock and session
+  focus panel. Previously the plan sized cells for resizable tables and left
+  no room for any of them. GG's notes window is recognised on macOS by its
+  fixed 404×582 size.
+- Font stacks that name Segoe UI (Windows-only) now fall back to the macOS
+  system font instead of Arial. Windows still uses Segoe UI.
 
 ### Fixed
 - Unit tests that hard-coded `C:/...` paths now build absolute paths for the
@@ -38,6 +46,10 @@ All notable changes to GridRoll are listed here. The format follows
   cancelled by GridRoll's overlays, which cannot be closed one by one.
 - macOS: overlays are no longer dropped and rebuilt right after tables are
   arranged, when GGPoker is briefly too busy to report a table's title.
+- The RNG and clock digits now load the bundled Digital-7 font in packaged
+  builds too. The font was only reachable from a source checkout, so packaged
+  apps used it only if Digital-7 happened to be installed on the system
+  (all platforms).
 - macOS: overlays now show on tables that are in front. The window list was
   read in the wrong order, so tables counted as covered (numbers hidden) while
   their stake frames could draw over windows that were actually on top.

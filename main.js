@@ -1083,7 +1083,7 @@ function createStakesOverlay(win, tableBounds) {
         }
         body {
           color: ${badge.color};
-          font-family: 'Segoe UI', Arial, sans-serif;
+          font-family: 'Segoe UI',-apple-system, Arial, sans-serif;
           font-size: ${fontSize}px;
           font-weight: bold;
           display: flex;
@@ -2256,7 +2256,7 @@ function openIntervalSelector() {
       padding: 15px;
       background: linear-gradient(135deg, #2c3e50, #34495e);
       color: white;
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      font-family: 'Segoe UI',-apple-system, Tahoma, Geneva, Verdana, sans-serif;
       border-radius: 10px;
       box-shadow: 0 4px 20px rgba(0,0,0,0.3);
       overflow: hidden;
