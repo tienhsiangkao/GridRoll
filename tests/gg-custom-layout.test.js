@@ -10,6 +10,7 @@ import {
   writeGridRollLayout, syncGgCustomLayout, ggCustomLayoutFiles, gridRollLayouts, withGridRollLayouts, ggScreenOrder
 } from '../src/gg-custom-layout.js';
 import { calculatePokerWorkspace, tableBracket } from '../src/poker-workspace.js';
+import { ownedPanelLayout } from '../src/owned-panel-layout.js';
 
 const work = { x: 0, y: 39, width: 2056, height: 1290 };
 // The file exactly as GG扑克 left it on the user's Mac.
@@ -27,10 +28,12 @@ test('GG measured table sizes fit the height model', () => {
   assert.equal(ggTableHeight(850), 615);
 });
 
-test('four tables: the largest that keep notes and hand history docked, three on top and one below', () => {
+test('four tables on the scaled screen: the largest that keep notes and hand history outside the table area, 2×2', () => {
+  // Three on top and one below gave 685 px tables, but only with the tools
+  // in the empty cell beside the lone table, inside the table area.
   assert.deepEqual(gridRollTableRects(work, 4), [
-    { x: 0, y: 39, width: 685, height: 501 }, { x: 0, y: 540, width: 685, height: 501 },
-    { x: 685, y: 39, width: 685, height: 501 }, { x: 1370, y: 39, width: 685, height: 501 }]);
+    { x: 0, y: 39, width: 575, height: 425 }, { x: 0, y: 464, width: 575, height: 425 },
+    { x: 575, y: 39, width: 575, height: 425 }, { x: 575, y: 464, width: 575, height: 425 }]);
 });
 
 test('slots are fractions of the work area and GG rounds them back to the same pixels', () => {
@@ -92,7 +95,7 @@ test('sync never touches the file while GG runs, and writes only when something 
   assert.equal(written.length, 1);
   assert.deepEqual(written[0].indexes, { 'GridRoll 4': 0, 'GridRoll 6': 1 }, 'the scaled screen fits two layouts');
   assert.deepEqual(syncGgCustomLayout({ work, files: [file], running: () => false }), [], 'already current');
-  const other = { ...work, height: 1200 };
+  const other = { x: 0, y: 65, width: 3456, height: 2169 };
   assert.equal(syncGgCustomLayout({ work: other, files: [file], running: () => false }).length, 1, 'a new work area rewrites it');
 });
 
@@ -185,10 +188,12 @@ test('layouts for 4, 6, 8 and 9 tables; fewer tables use the next one up; 10 or 
 });
 
 test('largest tables per layout on the MacBook (native) and a 4K screen, tools always docked', () => {
-  assert.deepEqual(sizes(mbp), ['GridRoll 4 4×1275×908', 'GridRoll 6 6×1017×730', 'GridRoll 8 8×1007×723', 'GridRoll 9 9×850×615']);
+  // Eight tables are the 3×3 grid with its last cell left empty: the hand
+  // history may not dock in that cell, so they are as large as nine.
+  assert.deepEqual(sizes(mbp), ['GridRoll 4 4×1275×908', 'GridRoll 6 6×1017×730', 'GridRoll 8 8×850×615', 'GridRoll 9 9×850×615']);
   // 4K: the four-table size matches the Windows 4K layout (1467 wide).
-  assert.deepEqual(sizes(uhd), ['GridRoll 4 4×1467×1041', 'GridRoll 6 6×992×713', 'GridRoll 8 8×989×711', 'GridRoll 9 9×978×703']);
-  assert.deepEqual(sizes(work), ['GridRoll 4 4×685×501', 'GridRoll 6 6×575×425'], 'scaled MacBook: 8+ tables cannot be 560 wide with the tools docked');
+  assert.deepEqual(sizes(uhd), ['GridRoll 4 4×1467×1041', 'GridRoll 6 6×992×713', 'GridRoll 8 8×978×703', 'GridRoll 9 9×978×703']);
+  assert.deepEqual(sizes(work), ['GridRoll 4 4×575×425', 'GridRoll 6 6×575×425'], 'scaled MacBook: 8+ tables cannot be 560 wide with the tools docked');
   for (const w of [mbp, uhd]) for (const { rects } of gridRollLayouts(w)) {
     const size = { width: rects[0].width, height: rects[0].height };
     const plan = calculatePokerWorkspace(w, rects.length, { tableMinimum: size, tableFixed: size, automaticPolicy: true });
@@ -203,8 +208,36 @@ test('nine tables are a 3×3 grid as on Windows, even where a lopsided shape is 
     const byName = Object.fromEntries(gridRollLayouts(w).map((l) => [l.name, perColumn(l.rects)]));
     assert.deepEqual(byName, { 'GridRoll 4': [2, 2], 'GridRoll 6': [2, 2, 2], 'GridRoll 8': [3, 3, 2], 'GridRoll 9': [3, 3, 3] });
   }
-  // A shape at least 5% larger still wins: four tables on the scaled 14" screen.
-  assert.deepEqual(perColumn(gridRollLayouts(work)[0].rects), [2, 1, 1]);
+});
+
+const hit = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const region = (rects) => {
+  const x = Math.min(...rects.map((r) => r.x)), y = Math.min(...rects.map((r) => r.y));
+  return { x, y, width: Math.max(...rects.map((r) => r.x + r.width)) - x, height: Math.max(...rects.map((r) => r.y + r.height)) - y };
+};
+
+test('GG tools, the clock and the focus panel stay outside the table area of the layout in use, however many tables are open', () => {
+  for (const w of [mbp, uhd, work]) for (const { name, rects } of gridRollLayouts(w)) {
+    const size = { width: rects[0].width, height: rects[0].height };
+    const area = region(rects);
+    for (let count = 1; count <= rects.length; count++) {
+      const plan = calculatePokerWorkspace(w, count, { tableMinimum: size, tableFixed: size, automaticPolicy: true });
+      assert.ok(plan.slots.notes && plan.slots.replay, `${name}, ${count} tables: notes and hand history docked`);
+      const panels = ownedPanelLayout(w, { tables: [...plan.tableRects, plan.layoutArea], slots: plan.slots, compact: true });
+      for (const [role, r] of Object.entries({ ...plan.slots, clock: panels.clock, focus: panels.focus })) {
+        if (r) assert.ok(!hit(r, area), `${name}, ${count} tables: ${role} ${JSON.stringify(r)} is in the table area`);
+      }
+    }
+  }
+});
+
+test('one table at the 8-table size: the tools leave the whole 3×3 area free (live: they took the third column)', () => {
+  const size = { width: 850, height: 615 };
+  const plan = calculatePokerWorkspace(mbp, 1, { tableMinimum: size, tableFixed: size, automaticPolicy: true });
+  assert.deepEqual(plan.layoutArea, { x: 0, y: 65, width: 2550, height: 1845 });
+  assert.deepEqual(plan.slots.notes, { x: 2558, y: 65, width: 404, height: 582 });
+  assert.deepEqual(plan.slots.replay, { x: 2558, y: 655, width: 898, height: 700 });
+  assert.equal(plan.largestTableSize, undefined, 'the user picked this layout: no hint');
 });
 
 test('within a layout tables and tools keep their places as tables open, as GG fills the slots in order', () => {
@@ -222,7 +255,7 @@ test('within a layout tables and tools keep their places as tables open, as GG f
 });
 
 test('a table below its layout size gets a hint naming the GG layout to pick; 10+ tables only say drag', () => {
-  const plan = calculatePokerWorkspace(mbp, 5, { tableMinimum: { width: 850, height: 615 }, tableFixed: { width: 850, height: 615 }, automaticPolicy: true });
+  const plan = calculatePokerWorkspace(mbp, 5, { tableMinimum: { width: 800, height: 581 }, tableFixed: { width: 800, height: 581 }, automaticPolicy: true });
   assert.deepEqual(plan.largestTableSize?.width, 1017);
   assert.match(plan.message, /pick "GridRoll 6" from the layout button/);
   const twelve = calculatePokerWorkspace(mbp, 12, { tableMinimum: { width: 600, height: 443 }, tableFixed: { width: 600, height: 443 }, automaticPolicy: true });

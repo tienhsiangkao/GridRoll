@@ -72,8 +72,14 @@ function fixedArrangements(work,count,capacity,cell){
   }
   return out;
 }
-function dockTools(work,tables,size,gap){
-  let best=null;
+// The table region: the bounding box of a layout's tables. Its empty cells
+// (the ninth cell of an eight-table 3×3, say) are not room for tools.
+export const tableRegion=rects=>{
+  const x=Math.min(...rects.map(r=>r.x)),y=Math.min(...rects.map(r=>r.y));
+  return {x,y,width:Math.max(...rects.map(r=>r.x+r.width))-x,height:Math.max(...rects.map(r=>r.y+r.height))-y};
+};
+function dockTools(work,tables,size,gap,reserved=[]){
+  let best=null;tables=[tableRegion([...tables,...reserved])];
   // Greedy, top-most then left-most free spot; both orders of the two most
   // important tools are tried so one never blocks the other needlessly.
   for(const order of [TOOL_PRIORITY,['replay','notes','challenge']]){
@@ -90,16 +96,16 @@ function dockTools(work,tables,size,gap){
   return best.slots;
 }
 const panelsFit=(work,tables,slots,scale)=>{
-  const panels=ownedPanelLayout(work,{tables,slots,scaleFactor:scale,compact:true});
+  const panels=ownedPanelLayout(work,{tables:[tableRegion(tables)],slots,scaleFactor:scale,compact:true});
   return !!panels.focus&&!!panels.clock;
 };
-function bestFixedArrangement(work,count,capacity,cell,size,gap,scale){
+function bestFixedArrangement(work,count,capacity,cell,size,gap,scale,reserved=[]){
   let best=null;
   for(const arrangement of fixedArrangements(work,count,capacity,cell)){
-    const slots=dockTools(work,arrangement.rects,size,gap);
+    const slots=dockTools(work,arrangement.rects,size,gap,reserved);
     // Priority: notes, hand history, then room for clock + focus, then challenge.
     const rank=[slots.notes,slots.replay,null,slots.challenge].map(Boolean);
-    rank[2]=panelsFit(work,arrangement.rects,slots,scale);
+    rank[2]=panelsFit(work,[...arrangement.rects,...reserved],slots,scale);
     const score=rank.reduce((n,v)=>n*2+(v?1:0),0);
     // The regular grid (3×3 for nine tables, as on Windows) wins whenever it
     // docks the notes and hand history and leaves room for the panels.
@@ -140,27 +146,94 @@ export function tableBracket(count){
   if(index<0||!(count>=1))return null;
   return {first:index?GG_LAYOUT_COUNTS[index-1]+1:1,last:GG_LAYOUT_COUNTS[index],name:`GridRoll ${GG_LAYOUT_COUNTS[index]}`};
 }
-function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale){
+// The tables of GridRoll's GG layout for `count` tables on a work area: the
+// largest GG table size whose layout docks the notes and hand history
+// outside the table region and leaves room for the clock and focus panel.
+const layoutCache=new Map();
+export function ggLayoutTableRects(work,count=4){
+  const key=JSON.stringify([work.x,work.y,work.width,work.height,count]);
+  if(layoutCache.has(key))return layoutCache.get(key)?.map(r=>({...r}))??null;
+  const plan=width=>{
+    const size={width,height:ggTableHeight(width)};
+    const p=calculatePokerWorkspace(work,count,{tableMinimum:size,tableFixed:size,automaticPolicy:true,ggLayout:count});
+    return p.mode==='full'&&p.slots?.notes&&p.slots?.replay&&p.tableRects?.length===count?p:null;
+  };
+  // Start at the widest table for which `count` tables fit at all.
+  let top=560;
+  for(let rows=1;rows<=count;rows++){
+    const byWidth=Math.floor(work.width/Math.ceil(count/rows));
+    const byHeight=Math.floor((work.height/rows-28.8)*290/200);
+    top=Math.max(top,Math.min(byWidth,byHeight));
+  }
+  // Coarse steps down to the first fit, then one pixel at a time back up.
+  const largest=fits=>{
+    let found=null,width=top;
+    for(;width>=560;width-=16)if((found=fits(width)))break;
+    for(let wider=width+1;found&&wider<width+16&&wider<=work.width;wider++){
+      const next=fits(wider);
+      if(!next)break;
+      found=next;
+    }
+    return found;
+  };
+  // The regular grid (2×2, 2×3, 3×3, as on Windows) unless another shape
+  // gives tables at least 5% wider.
+  const any=largest(plan);
+  const regular=largest(width=>{const p=plan(width);return p?.regularGrid?p:null;});
+  const best=regular&&!(any&&any.tableRects[0].width>=regular.tableRects[0].width*REGULAR_GRID_MARGIN)?regular:any;
+  const rects=best?.tableRects.map(r=>({...r}))??null;
+  layoutCache.set(key,rects);
+  if(layoutCache.size>32)layoutCache.delete(layoutCache.keys().next().value);
+  return rects?.map(r=>({...r}))??null;
+}
+// The GridRoll layout the open tables belong to: the smallest one that holds
+// them whose table size they have (GG placed them from it), else the next
+// layout up from their count. Other layouts with the same table size (8 and
+// 9 tables are both 3×3 on a MacBook) are reserved too, since the user may
+// have picked either.
+function activeLayout(work,count,cell){
+  const matches=GG_LAYOUT_COUNTS.filter(n=>n>=count).map(n=>({n,rects:ggLayoutTableRects(work,n)}))
+    .filter(({rects})=>rects&&Math.abs(rects[0].width-cell.width)<=2&&Math.abs(rects[0].height-cell.height)<=2);
+  if(matches.length){
+    const {n,rects}=matches[0];
+    return {...tableBracket(n),matched:true,size:{width:rects[0].width,height:rects[0].height},reserved:matches.slice(1).flatMap(m=>m.rects)};
+  }
+  const bracket=tableBracket(count),rect=bracket&&ggLayoutTableRects(work,bracket.last)?.[0];
+  return bracket&&{...bracket,...(rect?{size:{width:rect.width,height:rect.height}}:{})};
+}
+function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale,ggLayout){
   // Plan the whole layout (6 tables for 5, say) and fill it in order, so
   // tables and tools keep their places as tables open and close within it, as
-  // GG fills the layout's slots; the empty cells stay free for tables.
-  const bracket=tableBracket(count),full=bracket?.last??count;
+  // GG fills the layout's slots; the tools stay out of the whole layout's
+  // table region, so the cells waiting for tables stay free.
+  const searching=Number.isInteger(ggLayout);
+  const bracket=searching?null:activeLayout(work,count,cell),full=searching?ggLayout:bracket?.last??count;
+  const docks=p=>p?.slots.notes&&p.slots.replay&&p.score>=0b1110;
   let best=null;
-  if(full>count){
-    const whole=bestFixedArrangement(work,full,capacity,cell,size,gap,scale);
-    if(whole?.slots.notes&&whole.slots.replay&&whole.score>=0b1110)best={...whole,rects:whole.rects.slice(0,count)};
+  for(const reserved of bracket?.reserved?.length?[bracket.reserved,[]]:[[]]){
+    if(full>count){
+      const fullCapacity=[{rows:2,columns:2},{rows:2,columns:3},{rows:3,columns:3},{rows:3,columns:4}].find(g=>g.rows*g.columns>=full)||capacity;
+      const whole=bestFixedArrangement(work,full,fullCapacity,cell,size,gap,scale,reserved);
+      if(docks(whole))best={...whole,rects:whole.rects.slice(0,count),layoutArea:tableRegion([...whole.rects,...reserved])};
+    }
+    if(!best&&reserved.length){
+      const own=bestFixedArrangement(work,count,capacity,cell,size,gap,scale,reserved);
+      if(docks(own))best={...own,layoutArea:tableRegion([...own.rects,...reserved])};
+    }
+    if(best)break;
   }
   best||=bestFixedArrangement(work,count,capacity,cell,size,gap,scale);
   if(!best)return null;
-  const {rects:tableRects,slots}=best;
+  const {rects:tableRects,slots}=best,layoutArea=best.layoutArea||tableRegion(tableRects);
   const width=Math.max(...tableRects.map(r=>r.x+r.width))-work.x,height=Math.max(...tableRects.map(r=>r.y+r.height))-work.y;
-  const regions=freeRegions(work,[...tableRects,...Object.values(slots)],gap);
-  const largest=largestFixedTable(work,full,capacity,cell,size,gap,scale);
-  const resize=largest&&Math.abs(largest.width-cell.width)>2?largest:null;
+  const regions=freeRegions(work,[layoutArea,...Object.values(slots)],gap);
+  // While GG's layout search runs, skip the size hint (it is the search).
+  const largest=searching?null:bracket?.size||(bracket?null:largestFixedTable(work,full,capacity,cell,size,gap,scale));
+  const resize=largest&&!bracket?.matched&&Math.abs(largest.width-cell.width)>2?largest:null;
   const docked=Object.keys(slots).length;
   const columns=new Set(tableRects.map(r=>r.x)).size,rows=new Set(tableRects.map(r=>r.y)).size;
   return {mode:'full',scaleFactor:scale,tableArea:{x:work.x,y:work.y,width,height},tableRects,
-    grid:{rows,columns},dock:'mixed',utilities:regions[0]||null,slots,utilityRegions:regions,fixedTableSize:{...cell},
+    grid:{rows,columns},dock:'mixed',utilities:regions[0]||null,slots,utilityRegions:regions,fixedTableSize:{...cell},layoutArea,
     ...(best.regular?{regularGrid:true}:{}),
     ...(bracket?{ggLayoutName:bracket.name}:{}),
     ...(docked<3?{toolsLimited:true}:{}),
@@ -171,7 +244,7 @@ function fixedSizeWorkspace(work,count,capacity,cell,size,gap,scale){
       (resize?` Largest table size that keeps the hand history and notes docked: ${resize.width}×${resize.height} px (${bracket?`pick "${bracket.name}" from the layout button at the top right of a GG table, or drag a table's corner`:"drag a table's corner"}).`:'')};
 }
 
-export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={width:560,height:415},tableFixed=null,replayMinimum={width:898,height:700},replayCount=1,preferSixReviewLayout=false,automaticPolicy=false,profile={rows:0,columns:0,gap:0,margin:0}}={}) {
+export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={width:560,height:415},tableFixed=null,ggLayout=null,replayMinimum={width:898,height:700},replayCount=1,preferSixReviewLayout=false,automaticPolicy=false,profile={rows:0,columns:0,gap:0,margin:0}}={}) {
   const scale=Number.isFinite(scaleFactor)&&scaleFactor>0?scaleFactor:1;
   const unavailable=()=>({mode:'unavailable',scaleFactor:scale,tableArea:null,tableRects:null,utilities:null,slots:{},
     message:'Equal-size tables and all poker tools cannot fit at their minimum sizes on this display; current positions are preserved.'});
@@ -199,7 +272,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
   if(automaticPolicy&&automaticGrid&&replayCount===1&&tableFixed&&
     ['width','height'].every(k=>Number.isFinite(tableFixed[k])&&tableFixed[k]>0)){
     const cell={width:Math.ceil(tableFixed.width),height:Math.ceil(tableFixed.height)};
-    const plan=fixedSizeWorkspace(work,count,automaticGrid,cell,size,gap,scale);
+    const plan=fixedSizeWorkspace(work,count,automaticGrid,cell,size,gap,scale,ggLayout);
     return plan?{...plan,layout:'automatic-count-grid',workArea:{...work},sharedRoles:['replay']}:unavailable();
   }
   const capacity=automaticGrid?automaticGrid.rows*automaticGrid.columns:count;

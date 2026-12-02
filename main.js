@@ -1802,7 +1802,7 @@ function updateSessionFocusContext(windows,tables){
     if(workspaceClockManual&&sharedClockWindow&&!sharedClockWindow.isDestroyed()&&sharedClockWindow.isVisible()){
       fixedClock=screen.dipToScreenRect(sharedClockWindow,sharedClockWindow.getBounds());actual.push(fixedClock);
     }
-    const context={tables:workspacePlan.tableRects,slots:workspacePlan.slots,actual,scaleFactor:workspacePlan.scaleFactor||1,preferred:workspacePlan.ownedPanels};
+    const context={tables:workspacePlan.layoutArea?[...workspacePlan.tableRects,workspacePlan.layoutArea]:workspacePlan.tableRects,slots:workspacePlan.slots,actual,scaleFactor:workspacePlan.scaleFactor||1,preferred:workspacePlan.ownedPanels};
     const focusEnabled=normalizeSessionFocus(settings.sessionFocus).enabled;
     const clockEnabled=settings.overlays.clockEnabled!==false&&settings.comfort.clockMode==='shared';
     const key=JSON.stringify([work,context,fixedClock,focusEnabled,clockEnabled]);

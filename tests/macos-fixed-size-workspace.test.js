@@ -27,42 +27,35 @@ test('fixed 850×615 tables keep their size top-left and the plan names the larg
   // Live: docking the 898×700 hand history window over a table column hid a
   // whole table. Tool windows never cover tables; the plan names the table
   // size at which the hand history window docks instead.
-  assert.equal(plan.replayFitsAtTableWidth,685);
-  assert.deepEqual(plan.largestTableSize,{width:685,height:501},'GG table sizes: height = 0.6897 × width + 28.8');
-  assert.match(plan.message,/685×501 px/);
+  assert.equal(plan.replayFitsAtTableWidth,575);
+  assert.deepEqual(plan.largestTableSize,{width:575,height:425},'GG table sizes: height = 0.6897 × width + 28.8');
+  assert.match(plan.message,/575×425 px/);
   assert.equal(plan.toolsLimited,true);
   const panels=ownedPanelLayout(work,{tables:plan.tableRects,slots:plan.slots});
   assert.ok(panels.clock&&panels.focus,'clock and focus panel both fit beside the tables');
   disjoint([...plan.tableRects,panels.clock,panels.focus]);
 });
 
-test('four tables as large as possible: three on top, one below, notes and hand history beside it, compact clock and focus under it',()=>{
-  // The user's choice: tables as big as possible with the hand history docked;
-  // the clock and focus panel may shrink. 2×2 would cap tables at 575 px.
-  const plan=fixed(4,685,501);
+test('four tables as large as possible with notes and hand history outside the table area: 2×2 at 575 px',()=>{
+  // Three on top and one below (685 px) put the tools beside the lone table,
+  // inside the table area; tools now stay outside it.
+  const plan=fixed(4,575,425);
   assert.equal(plan.mode,'full');
-  assert.deepEqual(plan.tableRects.map(r=>[r.x,r.y]),[[0,39],[0,540],[685,39],[1370,39]],'left column first, then the top row');
-  assert.ok(plan.tableRects.every(r=>r.width===685&&r.height===501),'never resized');
-  assert.deepEqual(plan.slots.notes,{x:693,y:548,width:404,height:582});
-  assert.deepEqual(plan.slots.replay,{x:1105,y:548,width:898,height:700});
+  assert.deepEqual(plan.tableRects.map(r=>[r.x,r.y]),[[0,39],[0,464],[575,39],[575,464]]);
+  assert.deepEqual(plan.slots.notes,{x:1158,y:39,width:404,height:582});
+  assert.deepEqual(plan.slots.replay,{x:1158,y:629,width:898,height:700});
   assert.equal(plan.largestTableSize,undefined,'already the largest size');
-  assert.doesNotMatch(plan.message,/Largest table size/);
-  assert.equal(ownedPanelLayout(work,{tables:plan.tableRects,slots:plan.slots}).focus,null,'the regular focus panel does not fit');
   const panels=ownedPanelLayout(work,{tables:plan.tableRects,slots:plan.slots,compact:true});
   assert.ok(panels.clock&&panels.focus,'compact clock and focus fit');
-  assert.ok(panelZoom('focus',panels.focus)>=0.6&&panelZoom('focus',panels.focus)<1);
-  assert.equal(panelZoom('clock',panels.clock),1);
   disjoint([...plan.tableRects,...Object.values(plan.slots),panels.clock,panels.focus]);
-  // One pixel wider and three no longer fit across the screen.
-  assert.equal(fixed(4,686,502).slots.replay,undefined);
 });
 
 test('smaller tables keep the 2×2 grid and say they can grow',()=>{
   const plan=fixed(4,561,416);
   assert.deepEqual(plan.tableRects.map(r=>[r.x,r.y]),[[0,39],[0,455],[561,39],[561,455]]);
   assert.deepEqual(Object.keys(plan.slots).sort(),['notes','replay']);
-  assert.deepEqual(plan.largestTableSize,{width:685,height:501});
-  assert.match(plan.message,/685×501 px/);
+  assert.deepEqual(plan.largestTableSize,{width:575,height:425});
+  assert.match(plan.message,/575×425 px/);
 });
 
 test('regular panel sizes are unchanged without compact, and zoom is 1 at regular sizes',()=>{
