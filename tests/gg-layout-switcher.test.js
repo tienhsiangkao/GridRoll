@@ -4,7 +4,7 @@
 // to pick a table): 1 px and back on a table, else onto one and back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GgLayoutSwitcher, storedGridRollLayouts, currentLayouts, wantedLayout, ggHotkeyPoint, sendGgLayoutHotkey } from '../src/gg-layout-switcher.js';
+import { GgLayoutSwitcher, storedGridRollLayouts, currentLayouts, staleLayoutMessage, wantedLayout, ggHotkeyPoint, sendGgLayoutHotkey } from '../src/gg-layout-switcher.js';
 import { gridRollLayouts, withGridRollLayouts } from '../src/gg-custom-layout.js';
 
 
@@ -32,6 +32,9 @@ test("after a display change GG's layouts for the old screen are not switched to
   const s = new GgLayoutSwitcher({ now: clock() });
   assert.equal(s.update({ sizes: [...Array(4)].map(() => ({ width: 742, height: 540 })), layouts: currentLayouts(there, gridRollLayouts(monitor)), ready: () => true }), null);
   assert.equal(s.switching, false, 'GridRoll arranges the tables itself meanwhile');
+  assert.equal(staleLayoutMessage('4 tables at their own size. Largest table size that keeps the hand history and notes docked: 1467×1041 px (pick "GridRoll 4" from the layout button at the top right of a GG table, or drag a table\'s corner).'),
+    "4 tables at their own size. Largest table size that keeps the hand history and notes docked: 1467×1041 px (quit and reopen GG so it loads GridRoll's layouts for this screen (GG still has the previous screen's), or drag a table's corner).",
+    'the hint to pick a layout becomes reopening GG');
 });
 
 test('a fifth table switches to GridRoll 6 once the count is stable and the pointer is at rest', () => {

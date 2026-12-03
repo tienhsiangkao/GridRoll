@@ -37,6 +37,16 @@ export function currentLayouts(layouts, expected) {
   });
 }
 
+/**
+ * The planner's hint to pick a GridRoll layout in GG, for when GG's layouts
+ * are still the previous screen's: picking one would not give the planned
+ * size, so the hint becomes reopening GG (GridRoll rewrites them meanwhile).
+ */
+export function staleLayoutMessage(message) {
+  return String(message || '').replace(/pick "GridRoll \d+" from the layout button at the top right of a GG table( so GG sizes them all)?/g,
+    "quit and reopen GG so it loads GridRoll's layouts for this screen (GG still has the previous screen's)");
+}
+
 /** The layout for `count` open tables, if GG has it: GridRoll 6 for 5 or 6 tables. */
 export function wantedLayout(count, layouts) {
   const name = tableBracket(count)?.name;

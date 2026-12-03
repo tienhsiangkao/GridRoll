@@ -181,7 +181,7 @@ function storedGgLayouts(work){
   const stale=layouts.filter(l=>!current.includes(l)).map(l=>l.name).join(', ');
   if(stale&&ggStaleLogged!==`${key}:${stale}`)console.log(`[gg-layout] GG's ${stale} layouts were made for another screen; no automatic switching to them until GG restarts`);
   ggStaleLogged=stale?`${key}:${stale}`:'';
-  ggStoredLayouts={at:Date.now(),key,layouts:current};
+  ggStoredLayouts={at:Date.now(),key,layouts:current,stale:!!stale};
   return current;
 }
 // When the number of open GG tables crosses a GridRoll layout, switch GG to
@@ -1826,6 +1826,10 @@ function updatePokerWorkspace(tables,nativeWindows=[],mixedPresence=false) {
       const prepared=preparePokerLayoutScan({tables,nativeWindows,session:pokerWorkspace,
         adapter:workspaceAdapter,monitor,profile,mixedPresence});
       next=prepared.plan;layoutWindows=prepared.layoutWindows;
+      // macOS: after a main-display change GG keeps the previous screen's
+      // layouts until it restarts, so the hint to pick one would not work.
+      if(ggSwitch&&/pick "GridRoll \d+"/.test(next?.message||"")){storedGgLayouts(monitor.workArea);
+        if(ggStoredLayouts.stale)next={...next,message:ggSwitch.staleLayoutMessage(next.message)};}
     }
   }else pokerWorkspace.reset();
   const key=JSON.stringify(next);

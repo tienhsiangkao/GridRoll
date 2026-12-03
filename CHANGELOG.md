@@ -20,7 +20,9 @@ All notable changes to GridRoll are listed here. The format follows
   moving the pointer over a table (one pixel and back on a table, or onto
   the nearest table and back from elsewhere, such as where a closed table
   was). While a switch is coming GridRoll leaves tables and tools where
-  they are, so nothing moves into the old layout first.
+  they are, so nothing moves into the old layout first. After a change of
+  main display GG keeps the old screen's layouts until it restarts: GridRoll
+  then does not switch them and its message says to reopen GG.
 - macOS: GG's tools and GridRoll's clock and focus panel stay outside the
   table area of the GG layout in use, including empty grid cells and slots
   still waiting for a table (the 8-table layout is now 3×3 with its last
