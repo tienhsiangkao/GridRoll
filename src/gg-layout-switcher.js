@@ -43,6 +43,8 @@ export class GgLayoutSwitcher {
     Object.assign(this, { now, upDelayMs, downDelayMs, retryMs, maxAttempts });
   }
   get pending() { return this.#target ? { ...this.#target } : null; }
+  /** The hotkey was not sent (the user moved the pointer): no attempt used, try at the next rest. */
+  skipped() { if (this.#target) { this.#target.attempts = Math.max(0, this.#target.attempts - 1); this.#target.last = -Infinity; } }
   update({ sizes = [], layouts = [], ready = () => false } = {}) {
     const want = sizes.length ? wantedLayout(sizes.length, layouts) : null;
     // Nothing to do: no layout for this count, or every table already has

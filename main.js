@@ -197,6 +197,7 @@ function updateGgLayoutSwitch(tables){
     ggSwitchSending=true;
     void ggSwitch.sendGgLayoutHotkey(macNative,action.slot).then(sent=>{
       console.log(`[gg-layout] ${sent?'Sent':'Skipped (pointer moved)'} GG layout hotkey Ctrl+Option+${action.slot} for ${action.name} (${gg.length} tables)`);
+      if(!sent)ggLayoutSwitcher.skipped();
       ggSwitchStatus={...ggSwitchStatus,lastSent:sent?action.name:null,at:new Date().toISOString()};
     }).catch(error=>console.error('[gg-layout] Hotkey failed:',error?.message||error)).finally(()=>{ggSwitchSending=false;ggSwitchPointer=null;});
   }catch(error){console.error('[gg-layout] Switch check failed:',error?.message||error);}

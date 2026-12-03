@@ -31,6 +31,9 @@ test('a fifth table switches to GridRoll 6 once the count is stable and the poin
   assert.equal(s.update({ sizes, layouts, ready: () => ready }), null, 'waits for the pointer');
   ready = true;
   assert.deepEqual(s.update({ sizes, layouts, ready: () => ready }), { name: 'GridRoll 6', index: 1, slot: 2 });
+  s.skipped();
+  assert.equal(s.update({ sizes, layouts, ready: () => ready })?.slot, 2, 'a skipped send (pointer moved) is tried again at once');
+  assert.equal(s.pending.attempts, 1, 'and does not use up an attempt');
   assert.equal(s.update({ sizes, layouts, ready: () => ready }), null, 'not again right away');
   now.advance(8000);
   assert.equal(s.update({ sizes, layouts, ready: () => ready })?.slot, 2, 'retried when GG did not resize the tables');
