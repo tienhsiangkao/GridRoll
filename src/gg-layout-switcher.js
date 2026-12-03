@@ -33,17 +33,24 @@ export function wantedLayout(count, layouts) {
 /**
  * Decides when to send a layout hotkey. update() runs on every table scan;
  * it returns the layout to switch to now, or null. A switch waits until the
- * table count has been stable for a moment (2.5 s after a table opens, 3 s
- * after one closes, so closing several in a row switches once), then until
+ * table count has been stable for a moment (1.5 s after a table opens, 1 s
+ * after one closes), then until
  * ready() says GG is in front with the pointer at rest, and is retried
  * a few times if GG did not resize the tables.
  */
 export class GgLayoutSwitcher {
   #target = null;
-  constructor({ now = () => performance.now(), upDelayMs = 2500, downDelayMs = 3000, retryMs = 8000, maxAttempts = 3 } = {}) {
+  constructor({ now = () => performance.now(), upDelayMs = 1500, downDelayMs = 1000, retryMs = 8000, maxAttempts = 3 } = {}) {
     Object.assign(this, { now, upDelayMs, downDelayMs, retryMs, maxAttempts });
   }
   get pending() { return this.#target ? { ...this.#target } : null; }
+  /**
+   * A switch is coming (tries left): GG is about to place every table itself,
+   * so GridRoll should not move tables into the old layout meanwhile.
+   */
+  get switching() { return !!this.#target && this.#target.attempts < this.maxAttempts; }
+  /** Forget the pending switch (switching turned off). */
+  clear() { this.#target = null; }
   /** The hotkey was not sent (the user moved the pointer): no attempt used, try at the next rest. */
   skipped() { if (this.#target) { this.#target.attempts = Math.max(0, this.#target.attempts - 1); this.#target.last = -Infinity; } }
   update({ sizes = [], layouts = [], ready = () => false } = {}) {

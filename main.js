@@ -179,7 +179,9 @@ function storedGgLayouts(work){
 // When the number of open GG tables crosses a GridRoll layout, switch GG to
 // it with GG's layout hotkey once GG is in front with the pointer at rest.
 function updateGgLayoutSwitch(tables){
-  if(!ggLayoutSwitcher||ggSwitchSending||!settings.workspace.enabled||settings.workspace.ggAutoLayout===false)return;
+  if(!ggLayoutSwitcher)return;
+  if(!settings.workspace.enabled||settings.workspace.ggAutoLayout===false){ggLayoutSwitcher.clear();ggSwitchStatus=null;return;}
+  if(ggSwitchSending)return;
   try{
     const gg=tables.filter(w=>{try{return isGgProcess(w)&&workspaceAdapter.visible(w);}catch{return false;}});
     const work=screen.getPrimaryDisplay().workArea;
@@ -1956,8 +1958,12 @@ async function scanTables() {
   if (!appShuttingDown) {
     const layoutWindows = updatePokerWorkspace(wins.filter((win) => !isCoinPokerContainerWindow(win)),nativeWindows,wins.some(isCoinPokerContainerWindow));
     if(!liveTest||liveTest.beginPlacement(workspacePlan,pokerWorkspace.reservations,nativeWindows)){
-      tableLayoutManager.maybeArrange(layoutWindows, settings.tableLayout);
-      if(layoutWindows.length)workspaceManager.sync(liveTest?liveTest.placementWindows(nativeWindows):nativeWindows,workspacePlan);
+      // A GG layout switch is coming: GG is about to place and size every
+      // table (and the tools follow the new layout), so moving them into the
+      // old layout first would make everything jump twice.
+      const ggSwitching=!!ggLayoutSwitcher?.switching;
+      if(!ggSwitching)tableLayoutManager.maybeArrange(layoutWindows, settings.tableLayout);
+      if(layoutWindows.length&&!ggSwitching)workspaceManager.sync(liveTest?liveTest.placementWindows(nativeWindows):nativeWindows,workspacePlan);
       liveTest?.endPlacement(nativeWindows);
     }
   }
