@@ -14,6 +14,9 @@ All notable changes to GridRoll are listed here. The format follows
   is closed, with GG's layout mode set once and GG's files backed up first.
   Within a layout tables and tools keep their places as tables open; the
   layout message names the GG layout to pick when the count goes past it.
+- macOS: the RNG position is saved only when you drag an RNG number (mouse
+  button held). Before, a window move made by macOS itself could be saved as
+  the RNG position for every table (it ended up on the table's top edge).
 - macOS: GG switches to the layout for the number of open tables by itself:
   GridRoll presses GG's layout hotkey (Ctrl+Option+1-4, set once in GG's
   hotkey settings) when GG is in front with the pointer at rest, after

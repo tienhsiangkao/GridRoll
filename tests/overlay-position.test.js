@@ -32,3 +32,12 @@ test("anchorsEqual compares anchors with small tolerance", () => {
     false
   );
 });
+
+test("macOS: only a drag (mouse button held, or just released) is the user moving an RNG overlay", async () => {
+  const { overlayMoveIsDrag } = await import("../src/overlay-position.js");
+  assert.deepEqual(overlayMoveIsDrag({ buttonDown: false, now: 1000 }), { user: false, lastDragAt: -Infinity },
+    "macOS moving the window by itself is not a drag");
+  assert.deepEqual(overlayMoveIsDrag({ buttonDown: true, now: 1000 }), { user: true, lastDragAt: 1000 });
+  assert.equal(overlayMoveIsDrag({ buttonDown: false, now: 1300, lastDragAt: 1000 }).user, true, "the last move of a drag, just after release");
+  assert.equal(overlayMoveIsDrag({ buttonDown: false, now: 2000, lastDragAt: 1000 }).user, false, "a later move by macOS");
+});

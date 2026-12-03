@@ -20,7 +20,7 @@ import {
   isKnownPokerClientWindow
 } from "./src/window-classifier.js";
 import { updateUnmatchedTableMisses } from "./src/overlay-retention.js";
-import { anchorsEqual, normalizedAnchorFromRect } from "./src/overlay-position.js";
+import { anchorsEqual, normalizedAnchorFromRect, overlayMoveIsDrag } from "./src/overlay-position.js";
 import { rngOverlaySize, normalizeRngSizing, auxiliaryOverlayLayout, heroHandOverlayRect } from "./src/overlay-sizing.js";
 import { isPokerTableWindowEffectivelyVisible as nativeTableVisible, hideOverlayWindows } from "./src/window-visibility.js";
 import { computeOverlayPlacement, nativeBoundsToDip, rectCovered } from "./src/window-occlusion.js";
@@ -897,6 +897,15 @@ function handleRngOverlayMove(id, sourceBw = null) {
   if (entry.programmaticMoveUntil > Date.now()) {
     entry.lastBounds = { ...currentBounds };
     return;
+  }
+  // macOS moves windows by itself too (keeping them on screen, display
+  // changes); only a drag (mouse button held) may change the saved position.
+  if (isMac && macNative) {
+    let buttonDown = false;
+    try { buttonDown = macNative.mouseButtonDown() === true; } catch {}
+    const drag = overlayMoveIsDrag({ buttonDown, now: Date.now(), lastDragAt: entry.lastDragAt });
+    entry.lastDragAt = drag.lastDragAt;
+    if (!drag.user) { entry.lastBounds = { ...currentBounds }; return; }
   }
 
   const constrainedBounds = clampOverlayRectToTable(currentBounds, tableBounds);
