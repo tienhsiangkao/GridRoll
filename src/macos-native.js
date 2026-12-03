@@ -38,6 +38,16 @@ function bind() {
   const CG = koffi.load(`${FRAMEWORKS}/CoreGraphics.framework/CoreGraphics`);
   const AX = koffi.load(`${FRAMEWORKS}/ApplicationServices.framework/ApplicationServices`);
   const proc = koffi.load('/usr/lib/libproc.dylib');
+  const objc = (() => {
+    const lib = koffi.load('/usr/lib/libobjc.A.dylib');
+    koffi.load(`${FRAMEWORKS}/AppKit.framework/AppKit`);
+    const getClass = lib.func('void *objc_getClass(const char *name)');
+    const sel = lib.func('void *sel_registerName(const char *name)');
+    const send = lib.func('objc_msgSend', 'void *', ['void *', 'void *']);
+    const sendInt = lib.func('objc_msgSend', 'int', ['void *', 'void *']);
+    let shared = null;
+    return { sel, send, sendInt, workspace: () => (shared ||= send(getClass('NSWorkspace'), sel('sharedWorkspace'))) };
+  })();
   const CGPoint = koffi.struct('GridRollCGPoint', { x: 'double', y: 'double' });
   const CGSize = koffi.struct('GridRollCGSize', { width: 'double', height: 'double' });
   const CGRect = koffi.struct('GridRollCGRect', { x: 'double', y: 'double', width: 'double', height: 'double' });
@@ -66,6 +76,18 @@ function bind() {
   const CGRectMakeWithDictionaryRepresentation = CG.func('bool CGRectMakeWithDictionaryRepresentation(void *dict, _Out_ GridRollCGRect *rect)');
   const CGEventSourceButtonState = CG.func('bool CGEventSourceButtonState(int stateID, int button)');
   const CGPreflightScreenCaptureAccess = CG.func('bool CGPreflightScreenCaptureAccess()');
+  const CGEventSourceCreate = CG.func('void *CGEventSourceCreate(int stateID)');
+  const CGEventSourceFlagsState = CG.func('uint64_t CGEventSourceFlagsState(int stateID)');
+  const CGEventCreate = CG.func('void *CGEventCreate(void *source)');
+  const CGEventGetLocation = CG.func('GridRollCGPoint CGEventGetLocation(void *event)');
+  const CGEventCreateMouseEvent = CG.func('void *CGEventCreateMouseEvent(void *source, int type, GridRollCGPoint at, int button)');
+  const CGEventCreateKeyboardEvent = CG.func('void *CGEventCreateKeyboardEvent(void *source, uint16_t key, bool down)');
+  const CGEventSetFlags = CG.func('void CGEventSetFlags(void *event, uint64_t flags)');
+  const CGEventPost = CG.func('void CGEventPost(int tap, void *event)');
+  const kCGEventSourceStateHIDSystemState = 1, kCGHIDEventTap = 0, kCGEventMouseMoved = 5;
+  let eventSource = null;
+  const source = () => (eventSource ||= CGEventSourceCreate(kCGEventSourceStateHIDSystemState));
+  const post = (event) => { if (!event) return false; try { CGEventPost(kCGHIDEventTap, event); return true; } finally { CFRelease(event); } };
 
   const AXIsProcessTrusted = AX.func('bool AXIsProcessTrusted()');
   const AXUIElementCreateApplication = AX.func('void *AXUIElementCreateApplication(int pid)');
@@ -213,6 +235,27 @@ function bind() {
           try { return windowIdOf(win); } finally { CFRelease(win); }
         } finally { CFRelease(app); }
       } finally { CFRelease(system); }
+    },
+    /** Pid of the frontmost app (NSWorkspace; Accessibility answers nothing for some apps), or null. */
+    frontmostPid() {
+      const app = objc.send(objc.workspace(), objc.sel('frontmostApplication'));
+      return app ? objc.sendInt(app, objc.sel('processIdentifier')) : null;
+    },
+    /** Pointer position in global points (top-left origin, as window bounds). */
+    pointer() {
+      const event = CGEventCreate(null);
+      if (!event) return null;
+      try { const p = CGEventGetLocation(event); return { x: Math.round(p.x), y: Math.round(p.y) }; } finally { CFRelease(event); }
+    },
+    /** Modifier keys held right now (CGEventFlags; 0 when none). */
+    modifierFlags: () => Number(BigInt(CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState)) & 0x1f0000n),
+    /** Moves the pointer as a real mouse move (GG layout hotkeys need one). */
+    postPointerMove: (at) => post(CGEventCreateMouseEvent(source(), kCGEventMouseMoved, { x: at.x, y: at.y }, 0)),
+    /** One key down or up with the given modifier flags, as typed. */
+    postKey(code, down, flags = 0) {
+      const event = CGEventCreateKeyboardEvent(source(), code, down);
+      if (event) CGEventSetFlags(event, flags);
+      return post(event);
     },
     /** Left or right mouse button currently held (same role as GetAsyncKeyState on Windows). */
     mouseButtonDown: () => CGEventSourceButtonState(0, 0) || CGEventSourceButtonState(0, 1),

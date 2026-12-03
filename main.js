@@ -158,6 +158,49 @@ const logVerbose = (...args) => {
   }
 };
 let ggSessionTables=0,ggLastTables=4;
+// macOS: GG layout hotkeys (src/gg-layout-switcher.js). Off in test runs.
+const ggSwitch=isMac&&macNative&&!isolatedRun?await import('./src/gg-layout-switcher.js'):null;
+const ggLayoutSwitcher=ggSwitch?new ggSwitch.GgLayoutSwitcher():null;
+let ggSwitchPointer=null,ggSwitchSending=false,ggSwitchStatus=null,ggStoredLayouts={at:-Infinity,key:'',layouts:[]};
+function storedGgLayouts(work){
+  const key=JSON.stringify(work);
+  if(Date.now()-ggStoredLayouts.at<5000&&ggStoredLayouts.key===key)return ggStoredLayouts.layouts;
+  let layouts=[];
+  for(const brand of ['com.nsuslab.ncf.launcher.live.mbp','com.nsuslab.ncf.launcher.live.ggpcom']){
+    try{
+      const file=path.join(app.getPath('home'),'Library','Application Support',brand,'AA.Storage','.custom_layout');
+      layouts=ggSwitch.storedGridRollLayouts(JSON.parse(fs.readFileSync(file,'utf8')),work);
+      if(layouts.length)break;
+    }catch{}
+  }
+  ggStoredLayouts={at:Date.now(),key,layouts};
+  return layouts;
+}
+// When the number of open GG tables crosses a GridRoll layout, switch GG to
+// it with GG's layout hotkey once the pointer rests on a GG table in front.
+function updateGgLayoutSwitch(tables){
+  if(!ggLayoutSwitcher||ggSwitchSending||!settings.workspace.enabled||settings.workspace.ggAutoLayout===false)return;
+  try{
+    const gg=tables.filter(w=>{try{return isGgProcess(w)&&workspaceAdapter.visible(w);}catch{return false;}});
+    const work=screen.getPrimaryDisplay().workArea;
+    const layouts=gg.length?storedGgLayouts(work):[];
+    const ready=()=>{
+      const pointer=macNative.pointer(),last=ggSwitchPointer;ggSwitchPointer=pointer;
+      return ggSwitch.pointerOnGgTable({pointer,last,frontPid:macNative.frontmostPid(),ggPid:gg[0].processId,
+        windows:macNative.windowList(),tableIds:new Set(gg.map(w=>w.id)),ownPid:process.pid,
+        buttons:macNative.mouseButtonDown(),modifiers:macNative.modifierFlags()});
+    };
+    const action=ggLayoutSwitcher.update({sizes:gg.map(w=>workspaceAdapter.bounds(w)),layouts,ready});
+    const pending=ggLayoutSwitcher.pending;
+    ggSwitchStatus=pending?{target:pending.name,attempts:pending.attempts}:null;
+    if(!action){if(!pending)ggSwitchPointer=null;return;}
+    ggSwitchSending=true;
+    void ggSwitch.sendGgLayoutHotkey(macNative,action.slot).then(sent=>{
+      console.log(`[gg-layout] ${sent?'Sent':'Skipped (pointer moved)'} GG layout hotkey Ctrl+Option+${action.slot} for ${action.name} (${gg.length} tables)`);
+      ggSwitchStatus={...ggSwitchStatus,lastSent:sent?action.name:null,at:new Date().toISOString()};
+    }).catch(error=>console.error('[gg-layout] Hotkey failed:',error?.message||error)).finally(()=>{ggSwitchSending=false;ggSwitchPointer=null;});
+  }catch(error){console.error('[gg-layout] Switch check failed:',error?.message||error);}
+}
 let workspacePlan=null,workspacePlanKey='',workspaceClockManual=false,sharedClockProgrammaticBounds=null;
 const pokerWorkspace=liveTest?new SixShelfWorkspace():new AutomaticPokerWorkspace();
 const realWorkspaceAdapter=simulation?null:isMac?
@@ -1258,7 +1301,7 @@ function writeFrameDiagnostics() {
     const frames = Array.from(overlays,([id,e]) => e.frameBw && !e.frameBw.isDestroyed() ?
       {tableId:id,visible:e.frameBw.isVisible(),bounds:e.frameBw.getBounds(),drawn:e.framePainted||null,stakes:e.stakesRendererMetrics||null} : null).filter(Boolean);
     fs.writeFileSync(path.join(app.getPath('userData'),'frame-status.json'),JSON.stringify({updatedAt:new Date().toISOString(),processId:process.pid,running:!appShuttingDown,
-      session:{...comfortSession.status(settings.comfort),paused:!comfortSession.playing||!comfortSessionActive,focusWindows:focusWindows?.entries.length||0,focusError},workspace:workspacePlan,frames,stability:layoutStability.snapshot(),sessionFocusPanel:sessionFocusPanel?.status()||null},null,2));
+      session:{...comfortSession.status(settings.comfort),paused:!comfortSession.playing||!comfortSessionActive,focusWindows:focusWindows?.entries.length||0,focusError},workspace:workspacePlan,ggLayoutSwitch:ggSwitchStatus,frames,stability:layoutStability.snapshot(),sessionFocusPanel:sessionFocusPanel?.status()||null},null,2));
   } catch(error) { logVerbose('[frame] Diagnostic update:',error.message); }
 }
 
@@ -1778,6 +1821,7 @@ function updatePokerWorkspace(tables,nativeWindows=[],mixedPresence=false) {
     if(styleChanged)destroySharedClock();
     broadcastSettings();queueFrameDiagnostics();
   }
+  updateGgLayoutSwitch(tables);
   return layoutWindows;
 }
 
