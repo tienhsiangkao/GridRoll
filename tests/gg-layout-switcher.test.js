@@ -131,3 +131,45 @@ test('the hotkey on a table: pointer one pixel and back, then Ctrl+Option+slot; 
   assert.equal(await sendGgLayoutHotkey(native((p) => (++n === 2 ? { x: 10, y: 10 } : { ...p })), 3, { x: 1526, y: 430, onTable: false }, { sleep }), false);
   assert.deepEqual(calls, [['move', 1525, 430], ['move', 1526, 430]], 'the user took the pointer: no keys and no move back');
 });
+
+// A small GG: a table opens at the current layout's size while that layout
+// has a free slot, otherwise at GG's own 850×615; a layout hotkey gives the
+// layout's size to as many tables as it has slots.
+for (const [screen, work] of [['MacBook', mbp], ['4K monitor', { x: 0, y: 30, width: 3840, height: 2130 }]]) {
+  test(`opening tables one by one from 4 to 9 and closing them down to 1 switches once per layout crossing (${screen})`, () => {
+    const st = withGridRollLayouts(fresh(), { layouts: gridRollLayouts(work), work }).stored;
+    const ls = storedGridRollLayouts(st, work), byName = (n) => ls.find((l) => l.name === n);
+    const slotsOf = (l) => Number(l.name.split(' ')[1]);
+    let current = byName('GridRoll 4');
+    let tables = [...Array(4)].map(() => ({ width: current.width, height: current.height }));
+    const now = clock(), s = new GgLayoutSwitcher({ now }), sent = [];
+    const settle = () => {
+      for (let i = 0; i < 40; i++) {
+        const action = s.update({ sizes: tables, layouts: ls, ready: () => true });
+        if (action) {
+          sent.push(`${tables.length}:${action.name}`);
+          current = ls.find((l) => l.index === action.slot - 1);
+          tables = tables.map((t, k) => (k < slotsOf(current) ? { width: current.width, height: current.height } : t));
+        }
+        now.advance(500);
+      }
+      assert.equal(s.switching, false, `${tables.length} tables: nothing left pending`);
+      const want = wantedLayout(tables.length, ls);
+      for (const t of tables) assert.ok(Math.abs(t.width - want.width) <= 2 && Math.abs(t.height - want.height) <= 2,
+        `${tables.length} tables are at the ${want.name} size (${want.width}×${want.height}), not ${t.width}×${t.height}`);
+    };
+    settle();
+    for (let n = 5; n <= 9; n++) {
+      tables.push(tables.length < slotsOf(current) ? { width: current.width, height: current.height } : { width: 850, height: 615 });
+      settle();
+    }
+    for (let n = 8; n >= 1; n--) { tables.pop(); settle(); }
+    const same = (a, b) => Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2;
+    const expected = ['5:GridRoll 6', '7:GridRoll 8'];
+    // A ninth table does not fit GridRoll 8's eight slots; GG opens it at its own size unless that is already the 8/9 size.
+    if (!same({ width: 850, height: 615 }, byName('GridRoll 9'))) expected.push('9:GridRoll 9');
+    expected.push('6:GridRoll 6');
+    if (!same(byName('GridRoll 4'), byName('GridRoll 6'))) expected.push('4:GridRoll 4');
+    assert.deepEqual(sent, expected);
+  });
+}
