@@ -16,8 +16,10 @@ All notable changes to GridRoll are listed here. The format follows
   layout message names the GG layout to pick when the count goes past it.
 - macOS: GG switches to the layout for the number of open tables by itself:
   GridRoll presses GG's layout hotkey (Ctrl+Option+1-4, set once in GG's
-  hotkey settings) when the pointer rests on a GG table in front, after
-  moving the pointer one pixel and back.
+  hotkey settings) when GG is in front with the pointer at rest, after
+  moving the pointer over a table (one pixel and back on a table, or onto
+  the nearest table and back from elsewhere, such as where a closed table
+  was).
 - macOS: GG's tools and GridRoll's clock and focus panel stay outside the
   table area of the GG layout in use, including empty grid cells and slots
   still waiting for a table (the 8-table layout is now 3×3 with its last

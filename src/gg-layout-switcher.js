@@ -5,8 +5,9 @@
 // Ctrl+Option+1-4 here, one per layout slot). GG ignores keys sent while it
 // is in the background, and even in front it acts on a hotkey only for the
 // table the pointer has just moved over. So GridRoll waits until GG is in
-// front with the pointer resting on a GG table, nudges the pointer one pixel
-// and back (it ends where it was) and sends the slot's hotkey.
+// front with the pointer at rest, moves the pointer over a GG table (one
+// pixel and back when it is already on one, otherwise onto the nearest table
+// and back afterwards) and sends the slot's hotkey.
 import { tableBracket } from './poker-workspace.js';
 
 const near = (a, b) => Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2;
@@ -34,7 +35,7 @@ export function wantedLayout(count, layouts) {
  * it returns the layout to switch to now, or null. A switch waits until the
  * table count has been stable for a moment (longer when tables closed, so a
  * table closing and another opening does not shuffle everything), then until
- * ready() says the pointer is resting on a GG table in front, and is retried
+ * ready() says GG is in front with the pointer at rest, and is retried
  * a few times if GG did not resize the tables.
  */
 export class GgLayoutSwitcher {
@@ -64,44 +65,56 @@ export class GgLayoutSwitcher {
   }
 }
 
-/**
- * Whether the pointer rests on a GG table in front: GG is the frontmost app,
- * the topmost ordinary window under the pointer is one of `tableIds`, no
- * mouse button or modifier key is held, and the pointer has not moved since
- * `last` (the previous check). Windows of `ownPid` (GridRoll's overlays) are
- * looked through.
- */
-export function pointerOnGgTable({ pointer, last, frontPid, ggPid, windows, tableIds, ownPid, buttons = false, modifiers = 0 }) {
-  if (!pointer || !last || pointer.x !== last.x || pointer.y !== last.y) return false;
-  if (buttons || modifiers || frontPid !== ggPid) return false;
-  const under = windows.find((w) => w.onscreen && w.layer === 0 && w.pid !== ownPid && w.bounds &&
-    pointer.x >= w.bounds.x && pointer.x < w.bounds.x + w.bounds.width &&
-    pointer.y >= w.bounds.y && pointer.y < w.bounds.y + w.bounds.height);
-  return !!under && under.pid === ggPid && tableIds.has(under.id);
-}
+const inside = (p, b) => p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
+/** Topmost ordinary window at `p` that is not one of `ownPid`'s (front-to-back `windows`). */
+const topAt = (p, windows, ownPid) => windows.find((w) => w.onscreen && w.layer === 0 && w.pid !== ownPid && w.bounds && inside(p, w.bounds));
 
 /**
- * Sends GG's hotkey for layout slot 1-4: the pointer moves one pixel and back
- * (GG picks its target table from pointer moves), then Ctrl+Option+digit.
- * Gives up, without moving the pointer back, if the user moved it meanwhile.
+ * Where to send GG's layout hotkey, or null to wait. GG must be the frontmost
+ * app, with the pointer at rest (where it was at the previous check, `last`)
+ * and no mouse button or modifier key held. If the pointer is on a GG table
+ * the hotkey goes there; otherwise (after closing a table it usually rests
+ * where that table was) it goes to the middle of the open table nearest the
+ * pointer that no other window covers, and the pointer returns afterwards.
+ * Windows of `ownPid` (GridRoll's overlays) are looked through.
+ * Returns { x, y, onTable }.
  */
-export async function sendGgLayoutHotkey(native, slot, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+export function ggHotkeyPoint({ pointer, last, frontPid, ggPid, windows, tableIds, ownPid, buttons = false, modifiers = 0 }) {
+  if (!pointer || !last || pointer.x !== last.x || pointer.y !== last.y) return null;
+  if (buttons || modifiers || frontPid !== ggPid) return null;
+  const isTable = (w) => !!w && w.pid === ggPid && tableIds.has(w.id);
+  if (isTable(topAt(pointer, windows, ownPid))) return { x: pointer.x, y: pointer.y, onTable: true };
+  const middles = windows.filter((w) => isTable(w) && w.onscreen && w.layer === 0 && w.bounds)
+    .map((w) => ({ id: w.id, x: Math.round(w.bounds.x + w.bounds.width / 2), y: Math.round(w.bounds.y + w.bounds.height / 2) }))
+    .filter((m) => topAt(m, windows, ownPid)?.id === m.id)
+    .sort((a, b) => Math.hypot(a.x - pointer.x, a.y - pointer.y) - Math.hypot(b.x - pointer.x, b.y - pointer.y));
+  return middles.length ? { x: middles[0].x, y: middles[0].y, onTable: false } : null;
+}
+
+const same = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y;
+
+/**
+ * Sends GG's hotkey for layout slot 1-4 at `point` (from ggHotkeyPoint). GG
+ * picks its target table from pointer moves, so the pointer moves over the
+ * table first: one pixel and back when it is already there, otherwise onto
+ * the table, then Ctrl+Option+digit, then back where it was. Gives up, and
+ * leaves the pointer alone, as soon as the user moves it.
+ */
+export async function sendGgLayoutHotkey(native, slot, point = null, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const digit = { 1: 18, 2: 19, 3: 20, 4: 21 }[slot];
   if (!digit) return false;
-  const at = native.pointer();
-  if (!at) return false;
-  const nudge = { x: at.x > 0 ? at.x - 1 : at.x + 1, y: at.y };
-  native.postPointerMove(nudge);
-  await sleep(60);
-  const moved = native.pointer();
-  if (!moved || moved.x !== nudge.x || moved.y !== nudge.y) return false;
-  native.postPointerMove(at);
-  await sleep(60);
+  const home = native.pointer();
+  if (!home) return false;
+  const target = point && !point.onTable ? { x: point.x, y: point.y } : home;
+  const nudge = { x: target.x > 0 ? target.x - 1 : target.x + 1, y: target.y };
+  const moveTo = async (p, wait = 60) => { native.postPointerMove(p); await sleep(wait); return same(native.pointer(), p); };
+  if (!await moveTo(nudge) || !await moveTo(target)) return false;
   const CONTROL = 0x40000, OPTION = 0x80000;
   for (const [code, down, flags] of [[59, true, CONTROL], [58, true, CONTROL | OPTION], [digit, true, CONTROL | OPTION],
     [digit, false, CONTROL | OPTION], [58, false, CONTROL], [59, false, 0]]) {
     native.postKey(code, down, flags);
     await sleep(30);
   }
+  if (!same(target, home) && same(native.pointer(), target)) native.postPointerMove(home);
   return true;
 }

@@ -177,25 +177,27 @@ function storedGgLayouts(work){
   return layouts;
 }
 // When the number of open GG tables crosses a GridRoll layout, switch GG to
-// it with GG's layout hotkey once the pointer rests on a GG table in front.
+// it with GG's layout hotkey once GG is in front with the pointer at rest.
 function updateGgLayoutSwitch(tables){
   if(!ggLayoutSwitcher||ggSwitchSending||!settings.workspace.enabled||settings.workspace.ggAutoLayout===false)return;
   try{
     const gg=tables.filter(w=>{try{return isGgProcess(w)&&workspaceAdapter.visible(w);}catch{return false;}});
     const work=screen.getPrimaryDisplay().workArea;
     const layouts=gg.length?storedGgLayouts(work):[];
+    let point=null;
     const ready=()=>{
       const pointer=macNative.pointer(),last=ggSwitchPointer;ggSwitchPointer=pointer;
-      return ggSwitch.pointerOnGgTable({pointer,last,frontPid:macNative.frontmostPid(),ggPid:gg[0].processId,
+      point=ggSwitch.ggHotkeyPoint({pointer,last,frontPid:macNative.frontmostPid(),ggPid:gg[0].processId,
         windows:macNative.windowList(),tableIds:new Set(gg.map(w=>w.id)),ownPid:process.pid,
         buttons:macNative.mouseButtonDown(),modifiers:macNative.modifierFlags()});
+      return !!point;
     };
     const action=ggLayoutSwitcher.update({sizes:gg.map(w=>workspaceAdapter.bounds(w)),layouts,ready});
     const pending=ggLayoutSwitcher.pending;
     ggSwitchStatus=pending?{target:pending.name,attempts:pending.attempts}:null;
     if(!action){if(!pending)ggSwitchPointer=null;return;}
     ggSwitchSending=true;
-    void ggSwitch.sendGgLayoutHotkey(macNative,action.slot).then(sent=>{
+    void ggSwitch.sendGgLayoutHotkey(macNative,action.slot,point).then(sent=>{
       console.log(`[gg-layout] ${sent?'Sent':'Skipped (pointer moved)'} GG layout hotkey Ctrl+Option+${action.slot} for ${action.name} (${gg.length} tables)`);
       if(!sent)ggLayoutSwitcher.skipped();
       ggSwitchStatus={...ggSwitchStatus,lastSent:sent?action.name:null,at:new Date().toISOString()};

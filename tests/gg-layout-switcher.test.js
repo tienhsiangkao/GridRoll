@@ -1,9 +1,10 @@
 // macOS: GridRoll switches GG to the layout for the number of open tables
-// with GG's layout hotkeys (Ctrl+Option+slot), only while the pointer rests
-// on a GG table in front, after a 1 px pointer nudge GG needs to pick a table.
+// with GG's layout hotkeys (Ctrl+Option+slot), only while GG is in front with
+// the pointer at rest, after moving the pointer over a table (GG needs that
+// to pick a table): 1 px and back on a table, else onto one and back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GgLayoutSwitcher, storedGridRollLayouts, wantedLayout, pointerOnGgTable, sendGgLayoutHotkey } from '../src/gg-layout-switcher.js';
+import { GgLayoutSwitcher, storedGridRollLayouts, wantedLayout, ggHotkeyPoint, sendGgLayoutHotkey } from '../src/gg-layout-switcher.js';
 import { gridRollLayouts, withGridRollLayouts } from '../src/gg-custom-layout.js';
 
 const mbp = { x: 0, y: 65, width: 3456, height: 2169 };
@@ -22,7 +23,7 @@ test("GG's stored GridRoll layouts give slot and table size; the user's own layo
   assert.equal(wantedLayout(10, layouts), null, 'no layout past nine tables');
 });
 
-test('a fifth table switches to GridRoll 6 once the count is stable and the pointer rests on a table', () => {
+test('a fifth table switches to GridRoll 6 once the count is stable and the pointer is at rest', () => {
   const now = clock(), s = new GgLayoutSwitcher({ now });
   const sizes = [...Array(4)].map(() => size('GridRoll 4')).concat({ width: 850, height: 615 });
   let ready = false;
@@ -65,21 +66,26 @@ test('closing tables switches to the bigger layout only after a longer wait, and
   assert.equal(s.update({ sizes: sizes.slice(0, 3), layouts, ready }), null, 'a new count starts over');
 });
 
-test('the pointer counts as on a table only at rest, in front, over a GG table with nothing held', () => {
-  const ggPid = 42, table = { id: 7, pid: ggPid, layer: 0, onscreen: true, bounds: { x: 0, y: 65, width: 1017, height: 730 } };
+test('the hotkey waits for GG in front and the pointer at rest; off the tables it goes to the nearest uncovered table', () => {
+  const ggPid = 42, at = (id, x, y, width = 1017, height = 730) => ({ id, pid: ggPid, layer: 0, onscreen: true, bounds: { x, y, width, height } });
+  const left = at(7, 0, 65), right = at(9, 1017, 65);
   const overlay = { id: 99, pid: 5, layer: 0, onscreen: true, bounds: { x: 0, y: 65, width: 1017, height: 730 } };
-  const lobby = { id: 8, pid: ggPid, layer: 0, onscreen: true, bounds: { x: 0, y: 65, width: 1200, height: 2169 } };
-  const base = { pointer: { x: 300, y: 300 }, last: { x: 300, y: 300 }, frontPid: ggPid, ggPid, windows: [overlay, table], tableIds: new Set([7]), ownPid: 5 };
-  assert.equal(pointerOnGgTable(base), true, "GridRoll's own overlay is looked through");
-  assert.equal(pointerOnGgTable({ ...base, last: { x: 299, y: 300 } }), false, 'moving');
-  assert.equal(pointerOnGgTable({ ...base, frontPid: 1 }), false, 'GG not in front');
-  assert.equal(pointerOnGgTable({ ...base, buttons: true }), false, 'button held');
-  assert.equal(pointerOnGgTable({ ...base, modifiers: 0x20000 }), false, 'shift held');
-  assert.equal(pointerOnGgTable({ ...base, windows: [lobby, table] }), false, 'the lobby is over the table');
-  assert.equal(pointerOnGgTable({ ...base, pointer: { x: 2000, y: 300 }, last: { x: 2000, y: 300 } }), false, 'off the tables');
+  const lobby = at(8, 0, 65, 3456, 2169);
+  const base = { pointer: { x: 300, y: 300 }, last: { x: 300, y: 300 }, frontPid: ggPid, ggPid, windows: [overlay, left, right], tableIds: new Set([7, 9]), ownPid: 5 };
+  assert.deepEqual(ggHotkeyPoint(base), { x: 300, y: 300, onTable: true }, "on a table; GridRoll's own overlay is looked through");
+  assert.equal(ggHotkeyPoint({ ...base, last: { x: 299, y: 300 } }), null, 'moving');
+  assert.equal(ggHotkeyPoint({ ...base, last: null }), null, 'first look');
+  assert.equal(ggHotkeyPoint({ ...base, frontPid: 1 }), null, 'GG not in front');
+  assert.equal(ggHotkeyPoint({ ...base, buttons: true }), null, 'button held');
+  assert.equal(ggHotkeyPoint({ ...base, modifiers: 0x20000 }), null, 'shift held');
+  const away = { ...base, pointer: { x: 2500, y: 1500 }, last: { x: 2500, y: 1500 } };
+  assert.deepEqual(ggHotkeyPoint(away), { x: 1526, y: 430, onTable: false }, 'where a closed table was: the nearest table');
+  assert.deepEqual(ggHotkeyPoint({ ...away, windows: [at(3, 1300, 300, 500, 300), overlay, left, right] }), { x: 509, y: 430, onTable: false },
+    'a table whose middle is covered is skipped');
+  assert.equal(ggHotkeyPoint({ ...base, windows: [lobby, left, right] }), null, 'the lobby covers every table');
 });
 
-test('the hotkey: pointer one pixel and back, then Ctrl+Option+slot; nothing more if the user moved the pointer', async () => {
+test('the hotkey on a table: pointer one pixel and back, then Ctrl+Option+slot; nothing more if the user moved the pointer', async () => {
   const calls = [];
   const native = (moveTo) => {
     let at = { x: 300, y: 300 };
@@ -87,12 +93,21 @@ test('the hotkey: pointer one pixel and back, then Ctrl+Option+slot; nothing mor
       postKey: (code, down, flags) => calls.push(['key', code, down, flags]) };
   };
   const sleep = async () => {};
-  assert.equal(await sendGgLayoutHotkey(native(), 3, { sleep }), true);
-  assert.deepEqual(calls, [['move', 299, 300], ['move', 300, 300],
-    ['key', 59, true, 0x40000], ['key', 58, true, 0xc0000], ['key', 20, true, 0xc0000],
-    ['key', 20, false, 0xc0000], ['key', 58, false, 0x40000], ['key', 59, false, 0]]);
+  const keys = [['key', 59, true, 0x40000], ['key', 58, true, 0xc0000], ['key', 20, true, 0xc0000],
+    ['key', 20, false, 0xc0000], ['key', 58, false, 0x40000], ['key', 59, false, 0]];
+  assert.equal(await sendGgLayoutHotkey(native(), 3, { x: 300, y: 300, onTable: true }, { sleep }), true);
+  assert.deepEqual(calls, [['move', 299, 300], ['move', 300, 300], ...keys]);
   calls.length = 0;
-  assert.equal(await sendGgLayoutHotkey(native(() => ({ x: 640, y: 480 })), 2, { sleep }), false);
+  assert.equal(await sendGgLayoutHotkey(native(() => ({ x: 640, y: 480 })), 2, null, { sleep }), false);
   assert.deepEqual(calls, [['move', 299, 300]], 'no move back and no keys');
-  assert.equal(await sendGgLayoutHotkey(native(), 5, { sleep }), false, 'GG has four slots');
+  assert.equal(await sendGgLayoutHotkey(native(), 5, null, { sleep }), false, 'GG has four slots');
+
+  calls.length = 0;
+  assert.equal(await sendGgLayoutHotkey(native(), 3, { x: 1526, y: 430, onTable: false }, { sleep }), true);
+  assert.deepEqual(calls, [['move', 1525, 430], ['move', 1526, 430], ...keys, ['move', 300, 300]],
+    'off the tables: onto the table, the key, and back where the pointer was');
+  calls.length = 0;
+  let n = 0;
+  assert.equal(await sendGgLayoutHotkey(native((p) => (++n === 2 ? { x: 10, y: 10 } : { ...p })), 3, { x: 1526, y: 430, onTable: false }, { sleep }), false);
+  assert.deepEqual(calls, [['move', 1525, 430], ['move', 1526, 430]], 'the user took the pointer: no keys and no move back');
 });

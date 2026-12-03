@@ -70,10 +70,12 @@ bigger layout after 10 seconds). It uses GG's layout hotkeys, which need to
 be set once in GG under Game Settings > Hotkey > Functions: **My Custom
 Table 1-4 = Ctrl+Option+1-4** (one per layout slot; the slot names show
 which GridRoll layout each is). GG takes these keys only when it is in front
-and the pointer has just moved over a table, so GridRoll waits until your
-pointer rests on a GG table with GG in front and no button or key held,
-moves the pointer one pixel and back (it ends where it was), and presses
-the key. You can also press the keys yourself, or pick a layout from the
+and the pointer has just moved over a table, so GridRoll waits until GG is
+in front with your pointer at rest and no button or key held, moves the
+pointer over a table and presses the key: one pixel and back when the
+pointer is already on a table, otherwise (say, where a closed table was)
+onto the middle of the nearest table and straight back. If you move the
+pointer meanwhile, GridRoll stops and tries again at the next rest. You can also press the keys yourself, or pick a layout from the
 layout button at the top right of a table. GG's layout mode is set to Custom Layout for the
 screen once; if you pick Tile or Cascade later, GridRoll leaves that alone.
 GG's files as they were are kept next to them (`*.gridroll-backup`). After a
