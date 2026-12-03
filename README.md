@@ -80,7 +80,8 @@ layout button at the top right of a table. GG's layout mode is set to Custom Lay
 screen once; if you pick Tile or Cascade later, GridRoll leaves that alone.
 GG's files as they were are kept next to them (`*.gridroll-backup`). After a
 resolution or monitor change GridRoll redoes the layouts for the main
-display the next time GG is closed. GG's hand history window stays 898×700:
+display the next time GG is closed; until then it does not switch GG's
+layouts automatically (they are still sized for the old screen). GG's hand history window stays 898×700:
 GG fixes its size on macOS as on Windows.
 Everything else works as on Windows.
 

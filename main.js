@@ -161,6 +161,8 @@ let ggSessionTables=0,ggLastTables=4;
 // macOS: GG layout hotkeys (src/gg-layout-switcher.js). Off in test runs.
 const ggSwitch=isMac&&macNative&&!isolatedRun?await import('./src/gg-layout-switcher.js'):null;
 const ggLayoutSwitcher=ggSwitch?new ggSwitch.GgLayoutSwitcher():null;
+const ggLayoutPlans=ggSwitch?(await import('./src/gg-custom-layout.js')).gridRollLayouts:null;
+let ggStaleLogged='';
 let ggSwitchPointer=null,ggSwitchSending=false,ggSwitchStatus=null,ggStoredLayouts={at:-Infinity,key:'',layouts:[]};
 function storedGgLayouts(work){
   const key=JSON.stringify(work);
@@ -173,8 +175,14 @@ function storedGgLayouts(work){
       if(layouts.length)break;
     }catch{}
   }
-  ggStoredLayouts={at:Date.now(),key,layouts};
-  return layouts;
+  // After a display change GG still has the old screen's layouts until it
+  // restarts (GridRoll rewrites them while GG is closed): no switching then.
+  const current=layouts.length?ggSwitch.currentLayouts(layouts,ggLayoutPlans(work)):layouts;
+  const stale=layouts.filter(l=>!current.includes(l)).map(l=>l.name).join(', ');
+  if(stale&&ggStaleLogged!==`${key}:${stale}`)console.log(`[gg-layout] GG's ${stale} layouts were made for another screen; no automatic switching to them until GG restarts`);
+  ggStaleLogged=stale?`${key}:${stale}`:'';
+  ggStoredLayouts={at:Date.now(),key,layouts:current};
+  return current;
 }
 // When the number of open GG tables crosses a GridRoll layout, switch GG to
 // it with GG's layout hotkey once GG is in front with the pointer at rest.

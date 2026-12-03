@@ -4,8 +4,9 @@
 // to pick a table): 1 px and back on a table, else onto one and back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GgLayoutSwitcher, storedGridRollLayouts, wantedLayout, ggHotkeyPoint, sendGgLayoutHotkey } from '../src/gg-layout-switcher.js';
+import { GgLayoutSwitcher, storedGridRollLayouts, currentLayouts, wantedLayout, ggHotkeyPoint, sendGgLayoutHotkey } from '../src/gg-layout-switcher.js';
 import { gridRollLayouts, withGridRollLayouts } from '../src/gg-custom-layout.js';
+
 
 const mbp = { x: 0, y: 65, width: 3456, height: 2169 };
 const fresh = () => ({ layouts: [0, 1, 2, 3].map((index) => ({ tableBounds: [], name: '', index })), slotOrder: 'saved', coordinates: 'ratio', currentIndex: -1 });
@@ -21,6 +22,16 @@ test("GG's stored GridRoll layouts give slot and table size; the user's own layo
   assert.deepEqual(storedGridRollLayouts(mine, mbp).map((l) => l.name), ['GridRoll 4', 'GridRoll 8', 'GridRoll 9']);
   assert.equal(wantedLayout(5, layouts).name, 'GridRoll 6');
   assert.equal(wantedLayout(10, layouts), null, 'no layout past nine tables');
+});
+
+test("after a display change GG's layouts for the old screen are not switched to", () => {
+  assert.equal(currentLayouts(layouts, gridRollLayouts(mbp)).length, 4, 'made for this screen');
+  const monitor = { x: 0, y: 30, width: 2560, height: 1380 };
+  const there = storedGridRollLayouts(stored, monitor);
+  assert.deepEqual(currentLayouts(there, gridRollLayouts(monitor)), [], 'the MacBook layouts give other sizes on a 2560×1440 monitor');
+  const s = new GgLayoutSwitcher({ now: clock() });
+  assert.equal(s.update({ sizes: [...Array(4)].map(() => ({ width: 742, height: 540 })), layouts: currentLayouts(there, gridRollLayouts(monitor)), ready: () => true }), null);
+  assert.equal(s.switching, false, 'GridRoll arranges the tables itself meanwhile');
 });
 
 test('a fifth table switches to GridRoll 6 once the count is stable and the pointer is at rest', () => {

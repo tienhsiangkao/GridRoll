@@ -24,6 +24,19 @@ export function storedGridRollLayouts(stored, work) {
   return out;
 }
 
+/**
+ * Only the stored layouts that GridRoll would still make for this screen
+ * (`expected`: [{name, rects}]). GG's file is rewritten only while GG is
+ * closed, so after a display or resolution change its layouts are for the
+ * old screen; switching to them would not give the sizes GridRoll plans for.
+ */
+export function currentLayouts(layouts, expected) {
+  return layouts.filter((l) => {
+    const r = expected.find((e) => e.name === l.name)?.rects?.[0];
+    return !!r && near(l, r);
+  });
+}
+
 /** The layout for `count` open tables, if GG has it: GridRoll 6 for 5 or 6 tables. */
 export function wantedLayout(count, layouts) {
   const name = tableBracket(count)?.name;
