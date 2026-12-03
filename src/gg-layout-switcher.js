@@ -33,14 +33,14 @@ export function wantedLayout(count, layouts) {
 /**
  * Decides when to send a layout hotkey. update() runs on every table scan;
  * it returns the layout to switch to now, or null. A switch waits until the
- * table count has been stable for a moment (longer when tables closed, so a
- * table closing and another opening does not shuffle everything), then until
+ * table count has been stable for a moment (2.5 s after a table opens, 3 s
+ * after one closes, so closing several in a row switches once), then until
  * ready() says GG is in front with the pointer at rest, and is retried
  * a few times if GG did not resize the tables.
  */
 export class GgLayoutSwitcher {
   #target = null;
-  constructor({ now = () => performance.now(), upDelayMs = 2500, downDelayMs = 10000, retryMs = 8000, maxAttempts = 3 } = {}) {
+  constructor({ now = () => performance.now(), upDelayMs = 2500, downDelayMs = 3000, retryMs = 8000, maxAttempts = 3 } = {}) {
     Object.assign(this, { now, upDelayMs, downDelayMs, retryMs, maxAttempts });
   }
   get pending() { return this.#target ? { ...this.#target } : null; }

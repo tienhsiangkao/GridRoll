@@ -52,13 +52,14 @@ test('no switch while tables already have the size, between 8 and 9 tables, or p
   assert.equal(s.update({ sizes: [], layouts, ready }), null);
 });
 
-test('closing tables switches to the bigger layout only after a longer wait, and gives up after three tries', () => {
+test('closing tables switches to the bigger layout 3 seconds after the last close, and gives up after three tries', () => {
   const now = clock(), s = new GgLayoutSwitcher({ now }), ready = () => true;
   const sizes = [...Array(4)].map(() => size('GridRoll 6'));
+  assert.equal(s.update({ sizes: [...sizes, size('GridRoll 6')], layouts, ready }), null, 'five tables: already GridRoll 6');
   assert.equal(s.update({ sizes, layouts, ready }), null);
-  now.advance(5000);
-  assert.equal(s.update({ sizes, layouts, ready }), null, 'a table may open again');
-  now.advance(5000);
+  now.advance(2000);
+  assert.equal(s.update({ sizes, layouts, ready }), null, 'another table may close');
+  now.advance(1000);
   assert.equal(s.update({ sizes, layouts, ready })?.name, 'GridRoll 4');
   for (let i = 0; i < 2; i++) { now.advance(8000); assert.ok(s.update({ sizes, layouts, ready })); }
   now.advance(8000);

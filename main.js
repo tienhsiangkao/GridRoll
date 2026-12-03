@@ -184,17 +184,19 @@ function updateGgLayoutSwitch(tables){
     const gg=tables.filter(w=>{try{return isGgProcess(w)&&workspaceAdapter.visible(w);}catch{return false;}});
     const work=screen.getPrimaryDisplay().workArea;
     const layouts=gg.length?storedGgLayouts(work):[];
-    let point=null;
+    let point=null,waitingFor=null;
     const ready=()=>{
-      const pointer=macNative.pointer(),last=ggSwitchPointer;ggSwitchPointer=pointer;
-      point=ggSwitch.ggHotkeyPoint({pointer,last,frontPid:macNative.frontmostPid(),ggPid:gg[0].processId,
+      const pointer=macNative.pointer(),last=ggSwitchPointer,frontPid=macNative.frontmostPid();ggSwitchPointer=pointer;
+      point=ggSwitch.ggHotkeyPoint({pointer,last,frontPid,ggPid:gg[0].processId,
         windows:macNative.windowList(),tableIds:new Set(gg.map(w=>w.id)),ownPid:process.pid,
         buttons:macNative.mouseButtonDown(),modifiers:macNative.modifierFlags()});
+      const still=!!pointer&&!!last&&pointer.x===last.x&&pointer.y===last.y;
+      waitingFor=point?null:frontPid!==gg[0].processId?'GG in front':!still?'pointer at rest':'a table not covered by another window, and no button or key held';
       return !!point;
     };
     const action=ggLayoutSwitcher.update({sizes:gg.map(w=>workspaceAdapter.bounds(w)),layouts,ready});
     const pending=ggLayoutSwitcher.pending;
-    ggSwitchStatus=pending?{target:pending.name,attempts:pending.attempts}:null;
+    ggSwitchStatus=pending?{target:pending.name,attempts:pending.attempts,...(waitingFor?{waitingFor}:{})}:null;
     if(!action){if(!pending)ggSwitchPointer=null;return;}
     ggSwitchSending=true;
     void ggSwitch.sendGgLayoutHotkey(macNative,action.slot,point).then(sent=>{

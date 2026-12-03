@@ -66,7 +66,7 @@ most tables you had in your last GG session.
 
 GridRoll switches GG to the layout for the number of open tables (a fifth
 table: GridRoll 6; a seventh: GridRoll 8; closing tables goes back to the
-bigger layout after 10 seconds). It uses GG's layout hotkeys, which need to
+bigger layout 3 seconds after the last close). It uses GG's layout hotkeys, which need to
 be set once in GG under Game Settings > Hotkey > Functions: **My Custom
 Table 1-4 = Ctrl+Option+1-4** (one per layout slot; the slot names show
 which GridRoll layout each is). GG takes these keys only when it is in front
