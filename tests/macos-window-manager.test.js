@@ -124,11 +124,20 @@ test('workspace adapter maps other-Space windows to cloaked and minimized window
   const native=fakeNative(),wm=manager(native),adapter=createMacWorkspaceAdapter(native);
   const [onscreen,hidden,minimized]=wm.getWindows();
   assert.deepEqual(adapter.layoutState(onscreen),{nativeVisible:true,minimized:false,cloaked:false});
-  assert.deepEqual(adapter.layoutState(hidden),{nativeVisible:true,minimized:false,cloaked:true});
+  // Live: GG hides a closed table; the window server still lists it off
+  // screen, but Accessibility no longer does, so it is not on another Space.
+  assert.deepEqual(adapter.layoutState(hidden),{nativeVisible:false,minimized:false,cloaked:false});
+  const axWindows=native.axWindows;
+  native.axWindows=pid=>[...axWindows(pid),{id:5790,ref:{id:5790}}];
+  assert.deepEqual(adapter.layoutState(hidden),{nativeVisible:true,minimized:false,cloaked:true},'still listed: another Space');
+  native.axWindows=axWindows;
   assert.deepEqual(adapter.layoutState(minimized),{nativeVisible:true,minimized:true,cloaked:false});
   assert.equal(adapter.visible(minimized),false);
   assert.equal(adapter.isAlive({id:5785,pid:75043}),true);assert.equal(adapter.isAlive({id:5785,pid:1}),false);
   assert.equal(adapter.isAlive({id:4242,pid:75043}),false);
+  // Live: GG hides a closed table; only Accessibility knows it is gone.
+  assert.equal(adapter.isAlive({id:5790,pid:75043}),false,'hidden and no longer an Accessibility window: closed');
+  assert.equal(adapter.isAlive({id:5778,pid:75043}),true,'minimized windows stay alive');
 });
 
 test('focus adapter minimizes and restores app windows and leaves bare processes alone',()=>{

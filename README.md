@@ -32,13 +32,16 @@ CoinPoker, on Windows and macOS.
 On macOS, GGPoker does not let other apps resize its tables, so GridRoll moves
 tables into the layout at the size you give them (drag a table's corner to
 resize it). Tables are packed into the top-left of the screen in whichever
-arrangement leaves the most room (four tables, for example, as a 2×2 grid or
-as three on top and one below), and the space left over goes to GG's notes,
-hand replay and Bankroll Challenge windows, then GridRoll's clock and session
-focus panel, which shrink if needed. Tool windows never cover a table: if the
-hand history window has no room, it stays where you put it. The layout
-message in Settings names the largest table size that keeps the notes and
-hand history docked (685×501 for four tables on a 14" MacBook Pro screen at macOS does not let other apps resize GG tables, but GG sizes them itself from
+arrangement leaves the most room, and the space outside the tables goes to
+GG's notes, hand replay and Bankroll Challenge windows, then GridRoll's clock
+and session focus panel, which shrink if needed. Tool windows never cover a
+table and never sit inside the table area, not even in an empty grid cell or
+in a slot of the GG layout that is still waiting for a table: if the hand
+history window has no room, it stays where you put it. The layout message in
+Settings names the largest table size that keeps the notes and hand history
+docked.
+
+macOS does not let other apps resize GG tables, but GG sizes them itself from
 its Custom Layouts. While GG is closed, GridRoll keeps a layout for 4, 6, 8
 and 9 tables in GG's free Custom Layout slots (never in one of yours; GG has
 four): **GridRoll 4**, **GridRoll 6**, **GridRoll 8** and **GridRoll 9**.
@@ -49,11 +52,13 @@ Bankroll Challenge docked, for the current screen and resolution:
 |---|---|---|
 | 4 | 1275×908, 2×2 | 1467×1041, 2×2 |
 | 6 | 1017×730, 2×3 | 992×713, 2×3 |
-| 8 | 1007×723 | 989×711 |
+| 8 | 850×615, 3×3, last cell empty | 978×703, 3×3, last cell empty |
 | 9 | 850×615, 3×3 | 978×703, 3×3 |
 
 Layouts are regular grids as on Windows unless another shape gives tables
-at least 5% wider. Fewer tables use the next layout up (5 tables: GridRoll
+at least 5% wider. GridRoll tells which layout you picked from your tables'
+size, so with fewer tables open the tools still keep clear of that layout's
+empty slots. Fewer tables use the next layout up (5 tables: GridRoll
 6); 10 or more tables have no layout and open at GG's own size.
 GG fills the current layout's slots in order as tables open, so tables and
 tools keep their places within a layout. GG starts with the layout for the

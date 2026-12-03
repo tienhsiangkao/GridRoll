@@ -9,9 +9,21 @@ const DEFAULT_TABLE_MINIMUM = { width: 560, height: 415 };
 
 export function createMacWorkspaceAdapter(native) {
   const sizeOf = (win) => { const b = win.getBounds(); return { width: b.width, height: b.height }; };
+  // Whether the app still lists the window to Accessibility: closed GG
+  // tables drop out, minimized ones stay. null when unknown (an empty
+  // answer is often a timeout).
+  const listed = (id, pid) => {
+    let windows = [];
+    try { if (!native.isTrusted()) return null; windows = native.axWindows(pid); } catch { return null; }
+    try { return windows.length ? windows.some((w) => w.id === id) : null; }
+    finally { for (const w of windows) try { native.release(w.ref); } catch {} }
+  };
   return {
     isAlive: (identity) => {
-      try { const info = native.windowInfo(identity.id); return !!info && info.pid === identity.pid; } catch { return true; }
+      let info;
+      try { info = native.windowInfo(identity.id); } catch { return true; }
+      if (!info || info.pid !== identity.pid) return false;
+      return info.onscreen || listed(identity.id, identity.pid) !== false;
     },
     isDragging: () => native.mouseButtonDown(),
     minimized: (win) => win.isMinimized(),
@@ -19,8 +31,11 @@ export function createMacWorkspaceAdapter(native) {
       if (!win.isWindow()) return {};
       const minimized = win.isMinimized();
       // Off-screen without being minimized means another Space or a hidden
-      // app: the macOS equivalent of a DWM-cloaked window.
-      return { nativeVisible: true, minimized, cloaked: !minimized && !win.isVisible() };
+      // app: the macOS equivalent of a DWM-cloaked window. A closed GG table
+      // is off screen too: GG hides it instead of destroying it.
+      const offscreen = !minimized && !win.isVisible();
+      if (offscreen && listed(win.id, win.processId) === false) return { nativeVisible: false, minimized: false, cloaked: false };
+      return { nativeVisible: true, minimized, cloaked: offscreen };
     },
     bounds: (win) => win.getBounds(),
     visible: (win) => win.isVisible() && !win.isMinimized(),
