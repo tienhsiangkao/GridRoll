@@ -31,7 +31,7 @@ npm test
 
 This runs, in order:
 
-1. Unit tests (`node --test`): expect `tests 392`, `pass 392`, `fail 0`.
+1. Unit tests (`node --test`): expect `fail 0` (and `pass` equal to `tests`).
 2. UI harnesses: overlay, settings, clock.
 3. Windows main-process harnesses: `test:startup`, `test:attachment`,
    `test:automatic`, `test:workspace`. They open test windows on screen for a
