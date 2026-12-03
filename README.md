@@ -62,16 +62,24 @@ empty slots. Fewer tables use the next layout up (5 tables: GridRoll
 6); 10 or more tables have no layout and open at GG's own size.
 GG fills the current layout's slots in order as tables open, so tables and
 tools keep their places within a layout. GG starts with the layout for the
-most tables you had in your last GG session. GG switches layouts only from
-its own windows, so when the table count goes past the current layout (a
-fifth table, say) pick the next one from the layout button at the top right
-of a table; GridRoll's layout message names it. GG's layout mode is set to Custom Layout for the
+most tables you had in your last GG session.
+
+GridRoll switches GG to the layout for the number of open tables (a fifth
+table: GridRoll 6; a seventh: GridRoll 8; closing tables goes back to the
+bigger layout after 10 seconds). It uses GG's layout hotkeys, which need to
+be set once in GG under Game Settings > Hotkey > Functions: **My Custom
+Table 1-4 = Ctrl+Option+1-4** (one per layout slot; the slot names show
+which GridRoll layout each is). GG takes these keys only when it is in front
+and the pointer has just moved over a table, so GridRoll waits until your
+pointer rests on a GG table with GG in front and no button or key held,
+moves the pointer one pixel and back (it ends where it was), and presses
+the key. You can also press the keys yourself, or pick a layout from the
+layout button at the top right of a table. GG's layout mode is set to Custom Layout for the
 screen once; if you pick Tile or Cascade later, GridRoll leaves that alone.
 GG's files as they were are kept next to them (`*.gridroll-backup`). After a
 resolution or monitor change GridRoll redoes the layouts for the main
 display the next time GG is closed. GG's hand history window stays 898×700:
 GG fixes its size on macOS as on Windows.
-.custom_layout.gridroll-backup`.
 Everything else works as on Windows.
 
 ### Hotkeys
