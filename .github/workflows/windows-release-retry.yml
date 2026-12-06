@@ -1,0 +1,99 @@
+name: Windows release retry
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/windows-release-retry.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    outputs:
+      validation: ${{ steps.tests.outputs.validation }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v1.3.0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Attempt larger CI desktop
+        shell: powershell
+        run: |
+          if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) {
+            try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { Write-Warning $_ }
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::AllScreens | Format-List Bounds,WorkingArea
+      - run: npm ci
+      - name: Test with explicit limited-desktop fallback
+        id: tests
+        shell: pwsh
+        run: |
+          cmd /c "npm test > windows-tests.log 2>&1"
+          $code = $LASTEXITCODE
+          Get-Content windows-tests.log
+          if ($code -eq 0) {
+            "validation=full" >> $env:GITHUB_OUTPUT
+          } elseif ((Select-String -Path windows-tests.log -SimpleMatch 'Automatic native fixture needs room for four tables and all tools') -and -not (Select-String -Path windows-tests.log -Pattern '^not ok ')) {
+            Write-Warning 'Full native layout test blocked by CI desktop size; releasing only as preview.'
+            "validation=limited-desktop" >> $env:GITHUB_OUTPUT
+          } else {
+            exit $code
+          }
+          exit 0
+      - run: npm run dist:win
+      - name: Verify executable and calculate checksum
+        shell: pwsh
+        run: |
+          $file = Get-Item release-1.3.0/GridRoll-1.3.0.exe
+          if ($file.Length -lt 1MB) { throw 'Invalid executable size' }
+          $stream = [IO.File]::OpenRead($file.FullName)
+          try { if ($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90) { throw 'Missing MZ executable header' } } finally { $stream.Dispose() }
+          $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
+          "$hash  GridRoll-1.3.0.exe" | Set-Content -Encoding ascii release-1.3.0/GridRoll-1.3.0.exe.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gridroll-windows
+          path: |
+            release-1.3.0/GridRoll-1.3.0.exe
+            release-1.3.0/GridRoll-1.3.0.exe.sha256
+          if-no-files-found: error
+  publish:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gridroll-windows
+      - name: Publish verified Windows build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VALIDATION: ${{ needs.windows.outputs.validation }}
+        run: |
+          set -euo pipefail
+          sha256sum -c GridRoll-1.3.0.exe.sha256
+          file=GridRoll-1.3.0.exe
+          if [[ "$VALIDATION" == full ]]; then
+            tag=v1.3.0
+            args=(--verify-tag --title "GridRoll v1.3.0 (Windows)" --generate-notes)
+          else
+            tag=v1.3.0-windows-preview
+            args=(--target 179db781ef2e49b9f949be162611c38e4dcf2e13 --prerelease --latest=false --title "GridRoll 1.3.0 Windows preview" --notes "Built from v1.3.0 source. Unit, UI and earlier native tests ran successfully; automatic layout fixture could not fit four tables and tools on the CI desktop, so the full native test suite was not completed. Portable executable; verify layout on your own display. SHA256 included.")
+          fi
+          if gh release view "$tag" --json assets,isDraft > release.json 2>/dev/null; then
+            if ! jq -e --arg name "$file" '.assets[] | select(.name == $name)' release.json >/dev/null; then
+              gh release upload "$tag" "$file" "$file.sha256"
+            fi
+            if jq -e '.isDraft' release.json >/dev/null; then
+              gh release edit "$tag" --draft=false
+            fi
+          else
+            gh release create "$tag" "$file" "$file.sha256" "${args[@]}"
+          fi
