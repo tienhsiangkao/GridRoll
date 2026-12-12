@@ -27,21 +27,21 @@ export class AutomaticPokerWorkspace {
   while(this.#minimums.size>512){const stale=[...this.#minimums.keys()].find(k=>!this.#owners.has(k));if(!stale)break;this.#minimums.delete(stale);}
   return this.#minimums.has(identity);
  }
- #geometry(monitor,profile){
+ #geometry(monitor,profile,replayCount){
   if(!this.active)return null;
   const minimum={width:0,height:0};
   for(const k of this.#owners.keys()){
    const m=this.#minimums.get(k);if(!m)return unavailable('Waiting for verified table size limits.');
    for(const d of ['width','height'])minimum[d]=Math.max(minimum[d],m[d]);
   }
-  const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,profile]);
+  const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,profile,replayCount]);
   if(signature!==this.#planKey){
-   this.#plan=calculatePokerWorkspace(monitor.workArea,this.#owners.size,{scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile,automaticPolicy:true});
+   this.#plan=calculatePokerWorkspace(monitor.workArea,this.#owners.size,{scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile,automaticPolicy:true,replayCount});
    this.#planKey=signature;
   }
   return this.#plan;
  }
- prepare({tables,nativeWindows,adapter,monitor,profile,now=performance.now(),mixedPresence=false}){
+ prepare({tables,nativeWindows,adapter,monitor,profile,now=performance.now(),mixedPresence=false,replayCount=1}){
   const visible=tables.filter(w=>{try{return adapter.visible(w)===true;}catch{return false;}});
   const gg=visible.filter(isGgProcess),matched=new Map(gg.map(w=>[key(w),w]));
   if((!this.active&&visible.length!==gg.length)||(!this.active&&!gg.length)||
@@ -54,7 +54,7 @@ export class AutomaticPokerWorkspace {
    this.reset({preserveMinimums:true});
    const minimum={width:560,height:415};
    for(const w of visible){this.#remember(w,adapter);const m=this.#minimums.get(key(w));if(m)for(const d of ['width','height'])minimum[d]=Math.max(minimum[d],m[d]);}
-   return {plan:calculatePokerWorkspace(monitor.workArea,visible.length,{scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile}),layoutWindows:visible};
+   return {plan:calculatePokerWorkspace(monitor.workArea,visible.length,{scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile,replayCount}),layoutWindows:visible};
   }
   const native=new Map(nativeWindows.map(w=>[key(w),w])),states=new Map();
   const read=w=>{const k=key(w);if(!states.has(k)){try{states.set(k,adapter.layoutState?.(w));}catch{states.set(k,null);}}return states.get(k);};
@@ -116,7 +116,7 @@ export class AutomaticPokerWorkspace {
    }
    while(map.size>512){const stale=[...map.keys()].find(k=>!this.#owners.has(k)&&!desired.has(k));if(!stale)break;map.delete(stale);}
   }
-  const plan=this.#geometry(monitor,profile);
+  const plan=this.#geometry(monitor,profile,replayCount);
   if(!this.active){
    if(!gg.length&&visible.length&&!this.#plan)return {plan:null,layoutWindows:visible};
    return {plan:gg.length?unavailable('Waiting for verified GG table metadata.'):null,layoutWindows:[]};

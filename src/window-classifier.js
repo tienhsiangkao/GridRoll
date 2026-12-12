@@ -186,3 +186,11 @@ export function isCoinPokerContainerWindow(win) {
   }
   return title.toLowerCase() === "coinpoker";
 }
+
+export function isWptGlobalTableWindow(win) {
+  const executable = executableName(win) || processName(win);
+  if (!/^(?:wpt global puke|wpt global|wptglobal)(?:\.exe)?$/i.test(executable)) return false;
+
+  const title = normalizeWindowTitle(win?.getTitle?.() || win?.title || "");
+  return /^[a-z]+\d+\s+-\s+[$€¥]?\d+(?:\.\d+)?(?:\s*\/\s*[$€¥]?\d+(?:\.\d+)?){1,2}(?:\s*\(\d+(?:\.\d+)?\))?\s+-\s+(?:NLHE|PLO\d?)$/i.test(title);
+}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { createRngRoll } from '../src/rng-state.js';
+import { isWptGlobalTableWindow } from '../src/window-classifier.js';
 
 const main = fs.readFileSync(new URL('../main.js', import.meta.url), 'utf8');
 const renderer = fs.readFileSync(new URL('../renderer.js', import.meta.url), 'utf8');
@@ -120,6 +121,7 @@ test('production window initialization preserves the renderer font after delayed
     BrowserWindow: function () { return browser; }, path: { join: (...parts) => parts.join('/') },
     app: { getAppPath: () => '.' }, iconPath: '', getBrowserWindowHandleKey: () => 1,
     isPokerTableWindowEffectivelyVisible: () => true, overlaysManuallyHidden: false,
+    isWptGlobalTableWindow,
     showOnlyActiveTables: false, currentAutoRollInterval: 0, PROGRAMMATIC_MOVE_SUPPRESS_MS: 0,
     settings: { overlays: { buyInEnabled: false, clockEnabled: false } },
     lastOcclusionMap: new Map(),
@@ -127,9 +129,15 @@ test('production window initialization preserves the renderer font after delayed
     setTimeout: (cb) => timers.push(cb),
   });
   vm.runInContext(main.slice(start, end), context);
-  context.createOverlayFor({ id: 1, getTitle: () => 'table', getBounds: () => ({ x: 0, y: 0, width: 1000, height: 700 }) });
+  context.createOverlayFor({
+    id: 1,
+    path: 'C:\\WPT Global Puke\\WPT Global Puke.exe',
+    getTitle: () => 'HL8001 - 1/2(1) - NLHE',
+    getBounds: () => ({ x: 0, y: 0, width: 1000, height: 700 })
+  });
   ready(); timers.forEach((cb) => cb());
   assert.equal(style.fontSize, '34px');
+  assert.equal(context.overlays.get(1).rngOnly, true);
 });
 
 

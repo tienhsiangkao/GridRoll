@@ -216,5 +216,6 @@ test('native utility roles require verified process and notes size/class, never 
   assert.equal(classifyPokerUtility(win,{...info,className:'OtherWindow'}),null);
   assert.equal(classifyPokerUtility({...win,title:'Bankroll Challenge Information'},{}),'challenge');
   assert.equal(classifyPokerUtility({...win,title:'HH  Rush & Cash $0.10 / $0.25'},{}),'replay');
+  assert.equal(classifyPokerUtility({...win,title:"HH NL Hold'em $0.02 / $0.05"},{}),'replay');
   assert.equal(classifyPokerUtility({...win,title:'Cashier'},{...info,min:{width:1200,height:720}}),null);
 });
