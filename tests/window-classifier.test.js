@@ -3,9 +3,20 @@ import assert from "node:assert/strict";
 import {
   isBrowserWindow,
   isCoinPokerContainerWindow,
+  isWptGlobalTableWindow,
   isKnownNonTablePokerWindowTitle,
   isKnownPokerClientWindow
 } from "../src/window-classifier.js";
+
+test("identifies WPT Global cash tables by native executable and window title", () => {
+  const win = {
+    path: "C:\\WPT Global Puke\\WPT Global Puke.exe",
+    title: "HL8017 - 1/2/4(1) - NLHE"
+  };
+  assert.equal(isWptGlobalTableWindow(win), true);
+  assert.equal(isWptGlobalTableWindow({ ...win, title: "WPT Global" }), false);
+  assert.equal(isWptGlobalTableWindow({ ...win, path: "chrome.exe" }), false);
+});
 
 test("rejects browser executables even when the tab title looks like poker", () => {
   assert.equal(

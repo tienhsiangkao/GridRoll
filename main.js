@@ -16,6 +16,7 @@ import { dedupeTableWindows, samePhysicalTable } from "./src/window-dedupe.js";
 import {
   isBrowserWindow,
   isCoinPokerContainerWindow,
+  isWptGlobalTableWindow,
   isKnownNonTablePokerWindowTitle,
   isKnownPokerClientWindow
 } from "./src/window-classifier.js";
@@ -375,7 +376,8 @@ function isPokerWindow(win) {
       return false;
     }
 
-    const knownPokerClient = isKnownPokerClientWindow(win, {
+    const wptTable = isWptGlobalTableWindow(win);
+    const knownPokerClient = wptTable || isKnownPokerClientWindow(win, {
       classIncludes: configuredPokerClassIncludes()
     });
     if (!knownPokerClient) {
@@ -386,6 +388,8 @@ function isPokerWindow(win) {
     if (!isPokerTableWindowEffectivelyVisible(win, { knownPokerClient })) {
       return false;
     }
+
+    if (wptTable) return true;
 
     // CoinPoker exposes each live table through a Unity container whose title
     // is only "CoinPoker". Attach to that verified child executable and skip
@@ -970,6 +974,7 @@ function createOverlayFor(win) {
     lastTitle: title, 
     lastRngValue: null,
     pendingRoll: null,
+    rngOnly: isWptGlobalTableWindow(win),
     tableWin: win, // Store reference to native window for event tracking
     nativeIdKey: overlayHandleKey,
     isOccluded: lastOcclusionMap.get(id) === true,
@@ -1000,7 +1005,7 @@ function createOverlayFor(win) {
 }
 
 function createStakesOverlay(win, tableBounds) {
-  if (settings.overlays.buyInEnabled === false) return;
+  if (settings.overlays.buyInEnabled === false || overlays.get(win.id)?.rngOnly) return;
   const id = win.id;
   const title = win.getTitle?.() || win.title || "";
   const badge = stakeBadgeForTitle(title);
@@ -1141,6 +1146,7 @@ function createStakesOverlay(win, tableBounds) {
 }
 
 function createClockOverlay(win, tableBounds) {
+  if (overlays.get(win.id)?.rngOnly) return;
   if (settings.overlays.clockEnabled === false || settings.comfort.clockMode==='shared') return;
   try {
     const id = win.id;
@@ -1246,7 +1252,7 @@ function queueFrameDiagnostics() {
 }
 
 function updateStakeFrame(entry, table) {
-  if (settings.overlays.stakeFrameEnabled === false) {
+  if (settings.overlays.stakeFrameEnabled === false || entry.rngOnly) {
     try { entry.frameBw?.destroy(); } catch {}
     entry.frameBw = null;
     entry.frameNativeIdKey = null;
@@ -1331,6 +1337,7 @@ function updateOverlayPosition(win, occlusionMap = lastOcclusionMap) {
 
   if (
     settings.overlays.buyInEnabled !== false &&
+    !entry.rngOnly &&
     (!entry.stakesBw || entry.stakesBw.isDestroyed()) &&
     stakeBadgeForTitle(currentTitle)
   ) {
@@ -1338,6 +1345,7 @@ function updateOverlayPosition(win, occlusionMap = lastOcclusionMap) {
   }
   if (
     settings.overlays.clockEnabled !== false &&
+    !entry.rngOnly &&
     (!entry.clockBw || entry.clockBw.isDestroyed())
   ) {
     createClockOverlay(win, tbl);
@@ -1630,11 +1638,12 @@ function createSharedClock(entries) {
 function syncComfortWindows() {
   if(appShuttingDown)return;
   comfortSession.tick(Date.now(),comfortSessionActive);
-  if(comfortSession.playing && ![...overlays.values()].some(e=>{try{return e.tableWin?.isWindow?.()!==false;}catch{return false;}})) {
+  const comfortEntries = [...overlays.values()].filter(entry => !entry.rngOnly);
+  if(comfortSession.playing && !comfortEntries.some(e=>{try{return e.tableWin?.isWindow?.()!==false;}catch{return false;}})) {
     comfortSession.setPlaying(false);restoreFocusWindows();broadcastSettings();queueFrameDiagnostics();
   }
   // Session activity follows table visibility, independently of hiding overlays.
-  const visible=[...overlays.values()].filter(e=>{
+  const visible=comfortEntries.filter(e=>{
     try{return e.tableWin && isPokerTableWindowEffectivelyVisible(e.tableWin) && lastFrameBlockers.has(e.tableId) &&
       tableFrameLayout(getTableBounds(e.tableWin),lastFrameBlockers.get(e.tableId)).rects.length>0;}catch{return false;}
   });
@@ -1726,16 +1735,18 @@ function cleanupMissing(nativeWindowIds) {
   }
 }
 
-function updatePokerWorkspace(tables,nativeWindows=[],mixedPresence=false) {
+function updatePokerWorkspace(tables,nativeWindows=[]) {
   let next=null;
   let layoutWindows=tables;
   const profile=getActiveLayoutProfile(tableLayoutManager.effectiveConfig(settings.tableLayout));
   if(settings.workspace.enabled&&settings.tableLayout.enabled&&settings.tableLayout.autoArrange&&
-    profile.monitorId==='primary'&&(tables.length||pokerWorkspace.active)) {
+    profile.monitorId==='primary'&&(tables.length||pokerWorkspace.active)&&
+    !tables.some(win => isWptGlobalTableWindow(win) || isCoinPokerContainerWindow(win))) {
     const monitor=tableLayoutManager.getMonitorDescriptors().find(m=>m.primary);
     if(monitor){
+      const replayCount = Number(nativeWindows.some(win => classifyPokerUtility(win) === 'replay'));
       const prepared=preparePokerLayoutScan({tables,nativeWindows,session:pokerWorkspace,
-        adapter:workspaceAdapter,monitor,profile,mixedPresence});
+        adapter:workspaceAdapter,monitor,profile,replayCount});
       next=prepared.plan;layoutWindows=prepared.layoutWindows;
     }
   }else pokerWorkspace.reset();
@@ -1873,7 +1884,7 @@ async function scanTables() {
   ]);
 
   if (!appShuttingDown) {
-    const layoutWindows = updatePokerWorkspace(wins.filter((win) => !isCoinPokerContainerWindow(win)),nativeWindows,wins.some(isCoinPokerContainerWindow));
+    const layoutWindows = updatePokerWorkspace(wins,nativeWindows);
     if(!liveTest||liveTest.beginPlacement(workspacePlan,pokerWorkspace.reservations,nativeWindows)){
       tableLayoutManager.maybeArrange(layoutWindows, settings.tableLayout);
       if(layoutWindows.length)workspaceManager.sync(liveTest?liveTest.placementWindows(nativeWindows):nativeWindows,workspacePlan);
@@ -1994,7 +2005,7 @@ async function scanTables() {
   
   cleanupMissing(nativeWindowIds);
   tableLayoutManager.cleanup(nativeWindowIds,pokerWorkspace.reservations);
-  updateSessionFocusContext(nativeWindows,wins);
+  updateSessionFocusContext(nativeWindows,wins.filter(win => !isWptGlobalTableWindow(win)));
   syncComfortWindows();
   observeLayoutStability(nativeWindows,wins);
   

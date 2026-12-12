@@ -2,8 +2,8 @@ import {calculatePokerWorkspace,isGgProcess} from './poker-workspace.js';
 import {stakeBadgeForTitle} from './table-stakes.js';
 
 // Shared by the actual scanner and Node simulations. Adapter methods are injected.
-export function preparePokerLayoutScan({tables,nativeWindows,session,adapter,monitor,profile,now=performance.now(),mixedPresence=false}){
- if(session.kind==='automatic-counts')return session.prepare({tables,nativeWindows,adapter,monitor,profile,now,mixedPresence});
+export function preparePokerLayoutScan({tables,nativeWindows,session,adapter,monitor,profile,now=performance.now(),mixedPresence=false,replayCount=1}){
+ if(session.kind==='automatic-counts')return session.prepare({tables,nativeWindows,adapter,monitor,profile,now,mixedPresence,replayCount});
  const visible=tables.filter(win=>{try{return adapter.visible(win)===true;}catch{return false;}});
  const gg=visible.filter(isGgProcess);
  const compatible=(!profile.rows||profile.rows===2)&&(!profile.columns||profile.columns===3)&&!profile.gap&&!profile.margin;

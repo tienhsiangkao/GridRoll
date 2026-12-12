@@ -10,6 +10,8 @@ export function createWindowDisplayStateReader() {
   const user = koffi.load(path.join(systemDir, 'user32.dll'));
   const getAttribute = dwm.func('int32_t __stdcall DwmGetWindowAttribute(uintptr_t hwnd, uint32_t attribute, _Out_ uint32_t *value, uint32_t size)');
   const getClassName = user.func('int __stdcall GetClassNameW(uintptr_t hwnd, void *buffer, int capacity)');
+  const getWindowLong = user.func('intptr_t __stdcall GetWindowLongPtrW(uintptr_t hwnd, int index)');
+  const layeredToolWindow = 0x00080000 | 0x00000080;
   return (win) => {
     const cloaked = [0];
     const status = getAttribute(win.id, 14 /* DWMWA_CLOAKED */, cloaked, 4);
@@ -20,6 +22,9 @@ export function createWindowDisplayStateReader() {
     // This is Explorer's transparent desktop composition container, not a
     // File Explorer window. It can cover the full desktop with no painted UI.
     const shellSurface = explorer && ['XamlExplorerHostIslandWindow', 'WorkerW', 'Progman'].includes(className);
-    return { cloaked: status >= 0 && cloaked[0] !== 0, cloakedKnown:status>=0, className, shellSurface };
+    // Lenovo PC Manager uses a transparent layered notification host over the work area.
+    const notificationHost = className === 'pcm_h5_msg' &&
+      (Number(getWindowLong(win.id, -20)) & layeredTransparent) === layeredTransparent;
+    return { cloaked: status >= 0 && cloaked[0] !== 0, cloakedKnown:status>=0, className, shellSurface: shellSurface || notificationHost };
   };
 }

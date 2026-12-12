@@ -9,7 +9,7 @@ export function classifyPokerUtility(win,info={}) {
   if(!isGgProcess(win))return null;
   let title;try{title=String(win.getTitle?.()??win.title??'').trim();}catch{return null;}
   if(title==='Bankroll Challenge Information')return 'challenge';
-  if(/^HH\s+(?:Rush\s*&\s*Cash|NLH|PLO|Hold.?em)/i.test(title))return 'replay';
+  if(/^HH\s+(?:Rush\s*&\s*Cash|NLH|NL\s+Hold.?em|PLO|Hold.?em)/i.test(title))return 'replay';
   if(!title)return null;
   const close=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<=2;
   if(info.className==='ApolloRuntimeContentWindow'&&
@@ -38,7 +38,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
   const unavailable=()=>({mode:'unavailable',scaleFactor:scale,tableArea:null,tableRects:null,utilities:null,slots:{},
     message:'Equal-size tables and all poker tools cannot fit at their minimum sizes on this display; current positions are preserved.'});
   if(!work||!['x','y','width','height'].every(k=>Number.isFinite(work[k]))||work.width<=0||work.height<=0||
-    !Number.isInteger(count)||count<=0||count>144||![1,2].includes(replayCount)||
+    !Number.isInteger(count)||count<=0||count>144||![0,1,2].includes(replayCount)||
     !['width','height'].every(k=>Number.isFinite(tableMinimum?.[k])&&tableMinimum[k]>0&&Number.isFinite(replayMinimum?.[k])&&replayMinimum[k]>0))return unavailable();
   work=Object.fromEntries(Object.entries(work).filter(([k])=>['x','y','width','height'].includes(k)).map(([k,v])=>[k,Math.round(v)]));
   // Automatic table geometry is a physical-pixel workspace. Windows text
@@ -78,11 +78,6 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
       if(automaticPolicy&&minimumRatio>=1.38&&minimumRatio<=1.42&&
         rects.some(r=>r.width<tableMinimum.width*scale||r.height<tableMinimum.height*scale)){
         rects=calculateTileRects(area,capacity,{...p,...grid},{columnFirst:true,tableAspectRatio:minimumRatio,profileScale:geometryScale});
-      }
-      if(automaticPolicy){
-        const left=Math.min(...rects.map(r=>r.x)),occupied=Math.max(...rects.map(r=>r.x+r.width))-left;
-        const dx=Math.floor((area.width-occupied)/2)-(left-area.x);
-        rects=rects.map(r=>({...r,x:r.x+dx}));
       }
       if(rects.some(r=>r.width<tableMinimum.width*scale||r.height<tableMinimum.height*scale))continue;
       const right=Math.max(...rects.map(r=>r.x+r.width)),bottom=Math.max(...rects.map(r=>r.y+r.height));
@@ -154,6 +149,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
   // Replay dimensions are conservative unless a caller explicitly supplies a
   // different verified native format. Tool visibility is never an input.
   const orderedSizes=automaticPolicy?{notes:size.notes,replay:size.replay,clock:size.clock,challenge:size.challenge}:{clock:size.clock,challenge:size.challenge,notes:size.notes,replay:size.replay};
+  if(replayCount===0)delete orderedSizes.replay;
   if(replayCount===2)orderedSizes.replay2={...size.replay};
   for(const groups of utilityDockPartitions(orderedSizes,gap)){
     const area={...work,width:work.width-(groups.right.width?groups.right.width+gap:0),

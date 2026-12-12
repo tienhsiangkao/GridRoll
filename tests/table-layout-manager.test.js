@@ -49,6 +49,107 @@ function enabledConfig(overrides = {}) {
   };
 }
 
+for (const rows of [2, 3]) {
+  const columns = 3;
+  test(`GG settles ${columns * rows} tables with no seams after client resizing`, () => {
+    let now = 0;
+    const area = { x: 0, y: 0, width: 3840, height: 2160 };
+    const monitor = fakeMonitor(1, true, area);
+    const targets = Array.from({ length: columns * rows }, (_, i) => ({
+      x: Math.floor(i / rows) * 1008, y: (i % rows) * 720, width: 1008, height: 720
+    }));
+    const pending = [];
+    const tables = targets.map((target, i) => {
+      const win = fakeWindow(i + 1, { ...target, width: 800, height: 600 });
+      win.path = "C:\\GGnet.exe";
+      const setBounds = win.setBounds;
+      win.setBounds = bounds => pending.push(() => {
+        const height = Math.min(bounds.height, i % 2 ? 719 : 711);
+        setBounds({ ...bounds, y: bounds.y + Math.floor((bounds.height - height) / 2), height });
+      });
+      return win;
+    });
+    const flush = () => pending.splice(0).forEach(apply => apply());
+    const manager = new TableLayoutManager({
+      windowManager: { getMonitors: () => [monitor] }, getLayoutTargets: () => targets, now: () => now
+    });
+    const config = enabledConfig({ lockLayout: true });
+    assert.equal(manager.maybeArrange(tables, config), true);
+    flush();
+    now = 500;
+    assert.equal(manager.maybeArrange(tables, config), true);
+    flush();
+    assert.deepEqual(tables.map(win => win.getBounds()), targets.map((rect, i) =>
+      ({ ...rect, y: (i % rows) * 711, height: 711 })));
+    now = 2000;
+    assert.equal(manager.maybeArrange(tables, config), false);
+    manager.requestApply();
+    manager.maybeArrange(tables, config);
+    assert.equal(pending.length, 0);
+  });
+}
+
+test("embedded hand history leaves the desktop replay slot unreserved", () => {
+  const workArea = { x: 0, y: 0, width: 3840, height: 2112 };
+  const embedded = calculatePokerWorkspace(workArea, 4, { automaticPolicy: true, replayCount: 0 });
+  const detached = calculatePokerWorkspace(workArea, 4, { automaticPolicy: true, replayCount: 1 });
+  assert.equal(embedded.tableRects.length, 4);
+  assert.equal(embedded.slots.replay, undefined);
+  assert.ok(detached.slots.replay);
+});
+
+test("layout recovery accepts a stable one-pixel difference from Windows", () => {
+  const monitor = fakeMonitor(1, true, { x: 0, y: 0, width: 1920, height: 1080 });
+  const table = fakeWindow(1, { x: 0, y: 0, width: 900, height: 600 });
+  const setBounds = table.setBounds;
+  table.setBounds = bounds => setBounds({ ...bounds, width: bounds.width - 1 });
+  const manager = new TableLayoutManager({
+    windowManager: { getMonitors: () => [monitor] },
+    getLayoutTargets: () => [{ x: 0, y: 0, width: 840, height: 600 }]
+  });
+  const config = enabledConfig({ lockLayout: true });
+  assert.equal(manager.maybeArrange([table], config), true);
+  assert.equal(manager.maybeArrange([table], config), false);
+  assert.equal(table.moves.length, 1);
+});
+
+test("WPT Global keeps its observed proportions across reflows", () => {
+  const monitor = fakeMonitor(1, true, { x: 0, y: 0, width: 3840, height: 2112 });
+  const tables = [1, 2].map(id => ({
+    ...fakeWindow(id, { x: 0, y: 0, width: 900, height: 600 }),
+    path: "C:\\WPT Global Puke\\WPT Global Puke.exe",
+    title: `HL800${id} - 1/2(1) - NLHE`
+  }));
+  const manager = new TableLayoutManager({ windowManager: { getMonitors: () => [monitor] } });
+
+  const config = enabledConfig();
+  assert.equal(manager.maybeArrange(tables, config), true);
+  tables[0].setBounds({ width: 800, height: 450 });
+  assert.equal(manager.apply(tables, config), true);
+  assert.deepEqual(tables.map(win => win.getBounds()), [
+    { x: 0, y: 0, width: 1920, height: 1280 },
+    { x: 1920, y: 0, width: 1920, height: 1280 }
+  ]);
+});
+
+test("mixed grids fit GGPoker, WPT Global and CoinPoker to their own shapes", () => {
+  const monitor = fakeMonitor(1, true, { x: 0, y: 0, width: 1920, height: 1200 });
+  const config = enabledConfig({ profiles: [{ id: "default", monitorId: "primary", rows: 2, columns: 2 }] });
+  const tables = [
+    { ...fakeWindow(1, { width: 900, height: 900 }), path: "C:\\GGnet.exe" },
+    { ...fakeWindow(2, { width: 900, height: 900 }), path: "C:\\WPT Global Puke.exe", title: "HL8001 - 1/2(1) - NLHE" },
+    { ...fakeWindow(3, { width: 960, height: 540 }), path: "C:\\CoinPoker\\unity-resources-win-x64\\CoinPoker Game\\CoinPoker.exe", title: "CoinPoker" }
+  ];
+  const manager = new TableLayoutManager({ windowManager: { getMonitors: () => [monitor] } });
+
+  assert.equal(manager.maybeArrange(tables, config), true);
+  assert.deepEqual(tables.map(win => win.getBounds()), [
+    { x: 0, y: 600, width: 840, height: 600 },
+    { x: 0, y: 0, width: 900, height: 600 },
+    { x: 900, y: 0, width: 960, height: 540 }
+  ]);
+});
+
 test('workspace executes exact selected targets in stake order instead of recomputing a square grid',()=>{
   const monitor=fakeMonitor(1,true,{x:0,y:0,width:3840,height:2112});
   let plan=calculatePokerWorkspace(monitor.getWorkArea(),6);
