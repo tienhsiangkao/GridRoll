@@ -50,10 +50,14 @@ export class WorkspaceManager {
         if(this.assigned.get(win.id)===key){
           const boundsKey=JSON.stringify(current),previous=this.drift.get(win.id);
           if(previous?.boundsKey!==boundsKey){this.drift.set(win.id,{boundsKey,changed:now});continue;}
-          if(this.adapter.isDragging?.(win)||now-previous.changed<250)continue;
+          if(now-previous.changed<250)continue;
         }
+        // Do not interrupt a drag even on the first scan of a new utility or
+        // after a DPI/layout change creates a different reservation.
+        if(this.adapter.isDragging?.(win))continue;
         if(this.adapter.place(win,slot,info,plan.scaleFactor)!==false){this.assigned.set(win.id,key);this.drift.delete(win.id);}
       }catch(error){this.error(error);}
     }
   }
 }
+

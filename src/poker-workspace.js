@@ -41,13 +41,15 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
     !Number.isInteger(count)||count<=0||count>144||![1,2].includes(replayCount)||
     !['width','height'].every(k=>Number.isFinite(tableMinimum?.[k])&&tableMinimum[k]>0&&Number.isFinite(replayMinimum?.[k])&&replayMinimum[k]>0))return unavailable();
   work=Object.fromEntries(Object.entries(work).filter(([k])=>['x','y','width','height'].includes(k)).map(([k,v])=>[k,Math.round(v)]));
-  // Automatic table geometry is a physical-pixel workspace. Windows text
-  // scaling must not enlarge the reserved tool bands and shrink every table.
-  // Keep the actual display scale on the plan for native utility size checks.
+  // The planner uses physical pixels. Keep automatic table gaps and the
+  // Electron-owned clock in physical pixels, but reserve each GG utility at
+  // its DPI-scaled native minimum. Otherwise fitPokerUtilitySlot rejects the
+  // undersized reservation at every scale above 100% and leaves it floating.
   const geometryScale=automaticPolicy?1:scale;
   const px=n=>Math.max(1,Math.ceil(n*geometryScale)),gap=px(8);
-  const size={challenge:{width:px(424),height:px(600)},notes:{width:px(404),height:px(582)},
-    clock:{width:px(324),height:px(192)},replay:{width:px(replayMinimum.width),height:px(replayMinimum.height)}};
+  const nativePx=n=>Math.max(1,Math.ceil(n*scale));
+  const size={challenge:{width:nativePx(424),height:nativePx(600)},notes:{width:nativePx(404),height:nativePx(582)},
+    clock:{width:px(324),height:px(192)},replay:{width:nativePx(replayMinimum.width),height:nativePx(replayMinimum.height)}};
   const p=normalizeLayoutProfile(profile);
   if(!automaticPolicy&&preferSixReviewLayout&&count===6&&replayCount===1&&(!p.rows||p.rows===2)&&(!p.columns||p.columns===3)&&!p.gap&&!p.margin){
     if(replayMinimum.width>898||replayMinimum.height>700)return unavailable();
@@ -93,7 +95,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
         width:right-Math.min(...rects.map(r=>r.x)),height:bottom-Math.min(...rects.map(r=>r.y))}:{...area};
       candidates.push({mode:'full',scaleFactor:scale,tableArea,tableRects:rects.slice(0,count),grid,dock,utilities,slots,...(utilityRegions?{utilityRegions}:{}),
         score:rects[0].width*rects[0].height,
-        message:`${count} equal-size tables with all poker tools visible (${grid.columns} columns × ${grid.rows} rows).`});
+        message:`${count} equal-size tables with all poker tools visible (${grid.columns} columns �� ${grid.rows} rows).`});
     }
   };
   const centered=(x,y,width,s)=>({x:x+Math.floor((width-s.width)/2),y,...s});
@@ -147,7 +149,8 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
       // User-approved bottom overflow applies only to the replay. Its native
       // size stays intact; the other tools remain fully inside the work area.
       const compactHeight=Math.max(size.clock.height,size.notes.height,size.challenge.height);
-      if(compactHeight<size.replay.height)add({...work,height:work.height-compactHeight-gap},'bottom',u=>bottomSlots(u,true));
+      if(compactHeight<size.replay.height&&size.replay.height-compactHeight<=128)
+        add({...work,height:work.height-compactHeight-gap},'bottom',u=>bottomSlots(u,true));
     }
   }
   // Mixed docks use both free bands rather than reserving one arbitrary rail.
@@ -171,7 +174,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
   }
   if(replayCount===2){
     const r=size.replay,k=size.clock,c=size.challenge,n=size.notes;
-    const lowerH=Math.max(c.height,n.height),maxReplayH=px(2160);
+    const lowerH=Math.max(c.height,n.height),maxReplayH=nativePx(2160);
     if(c.width+n.width+gap<=r.width&&work.height-lowerH-gap>=r.height&&work.height-k.height-gap>=r.height){
       const area={...work,width:work.width-(2*r.width+gap)-gap};
       const rightX=work.x+work.width-r.width,leftX=rightX-gap-r.width;
@@ -191,7 +194,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
   candidates.sort((a,b)=>b.score-a.score||utilityArea(b)-utilityArea(a)||dockOrder[a.dock]-dockOrder[b.dock]||a.slots.clock.y-b.slots.clock.y||
     a.grid.rows*a.grid.columns-b.grid.rows*b.grid.columns);
   let toolsLimited=false;
-  if(automaticGrid?.rows===3&&automaticGrid.columns===3&&candidates.length){
+  if(automaticPolicy&&(!candidates.length||automaticGrid?.rows===3&&automaticGrid.columns===3)){
     const fullTools=candidates[0];
     const fullToolCount=candidates.length;
     const railWidth=Math.max(size.notes.width,size.clock.width);
@@ -201,8 +204,26 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
       return {notes:centered(u.x,u.y,u.width,size.notes),
         clock:centered(u.x,u.y+size.notes.height+gap,u.width,size.clock)};
     });
-    const compact=candidates.length>fullToolCount?candidates.pop():null;
-    if(compact&&compact.tableRects[0].width>=fullTools.tableRects[0].width*1.1){
+    // If every complete layout is infeasible, also try a bottom shelf. Notes
+    // has priority over clock-only or tables-only fallbacks; never overlap or
+    // shrink the native Notes window to force it into a compact workspace.
+    if(!fullTools){
+      const shelfHeight=Math.max(size.notes.height,size.clock.height);
+      const shelfWidth=size.notes.width+gap+size.clock.width;
+      add({...work,height:work.height-shelfHeight-gap},'bottom',u=>{
+        if(u.width<shelfWidth||u.height<shelfHeight)return null;
+        const x=u.x+Math.floor((u.width-shelfWidth)/2),y=u.y+u.height-shelfHeight;
+        return {notes:{x,y,...size.notes},clock:{x:x+size.notes.width+gap,y,...size.clock}};
+      });
+      if(!candidates.length){
+        add({...work,width:work.width-size.notes.width-gap},'right',u=>
+          u.width>=size.notes.width&&u.height>=size.notes.height?{notes:centered(u.x,u.y,u.width,size.notes)}:null);
+        add({...work,height:work.height-size.notes.height-gap},'bottom',u=>
+          u.width>=size.notes.width&&u.height>=size.notes.height?{notes:centered(u.x,u.y+u.height-size.notes.height,u.width,size.notes)}:null);
+      }
+    }
+    const compact=candidates.splice(fullToolCount).sort((a,b)=>b.score-a.score)[0];
+    if(compact&&(!fullTools||compact.tableRects[0].width>=fullTools.tableRects[0].width*1.1)){
       candidates.splice(0,candidates.length,compact);
       toolsLimited=true;
     }
@@ -267,3 +288,4 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
   const replayBottomOverflow=Math.max(0,(selected.slots.replay?.y||0)+(selected.slots.replay?.height||0)-(work.y+work.height));
   const {score,...result}=selected;return {...result,...(automaticPolicy?{layout:'automatic-count-grid',workArea:{...work}}:{}),...(toolsLimited?{toolsLimited:true,message:`${count} equal-size tables with a compact tool layout.`}:{}),...(replayBottomOverflow?{replayBottomOverflow,message:`${count} equal-size tables with a compact tool layout. The replayer extends ${replayBottomOverflow} pixels below the work area.`}:{}),sharedRoles:replayCount===1?['replay']:[]};
 }
+
