@@ -2,10 +2,10 @@ name: GridRoll 1.3.1 Windows validation and release
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/windows-dpi-1.3.1.yml']
+    paths: ['.github/workflows/windows-dpi-1.3.1.yml', 'tests/physical-layout-dpi.test.js']
   pull_request:
     branches: [main]
-    paths: ['.github/workflows/windows-dpi-1.3.1.yml', 'src/poker-workspace.js', 'src/workspace-manager.js', 'tests/automatic-*.test.js', 'package.json', 'package-lock.json']
+    paths: ['.github/workflows/windows-dpi-1.3.1.yml', 'src/poker-workspace.js', 'src/workspace-manager.js', 'tests/automatic-*.test.js', 'tests/physical-layout-dpi.test.js', 'package.json', 'package-lock.json']
   workflow_dispatch:
 permissions:
   contents: read
