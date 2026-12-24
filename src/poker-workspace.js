@@ -33,7 +33,7 @@ export function fitPokerUtilitySlot(region,info={},scale=1) {
   return {...region,x:region.x+Math.floor((region.width-size.width)/2),...size};
 }
 
-export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={width:560,height:415},replayMinimum={width:898,height:700},replayCount=1,preferSixReviewLayout=false,automaticPolicy=false,profile={rows:0,columns:0,gap:0,margin:0}}={}) {
+export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={width:560,height:415},replayMinimum={width:898,height:700},replayCount=1,preferSixReviewLayout=false,automaticPolicy=false,tableAspectRatio=1.4,profile={rows:0,columns:0,gap:0,margin:0}}={}) {
   const scale=Number.isFinite(scaleFactor)&&scaleFactor>0?scaleFactor:1;
   const unavailable=()=>({mode:'unavailable',scaleFactor:scale,tableArea:null,tableRects:null,utilities:null,slots:{},
     message:'Equal-size tables and all poker tools cannot fit at their minimum sizes on this display; current positions are preserved.'});
@@ -46,6 +46,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
   // its DPI-scaled native minimum. Otherwise fitPokerUtilitySlot rejects the
   // undersized reservation at every scale above 100% and leaves it floating.
   const geometryScale=automaticPolicy?1:scale;
+  const tableAspect=automaticPolicy&&Number.isFinite(tableAspectRatio)&&tableAspectRatio>=1.35&&tableAspectRatio<=1.45?tableAspectRatio:1.4;
   const px=n=>Math.max(1,Math.ceil(n*geometryScale)),gap=px(8);
   const nativePx=n=>Math.max(1,Math.ceil(n*scale));
   const size={challenge:{width:nativePx(424),height:nativePx(600)},notes:{width:nativePx(404),height:nativePx(582)},
@@ -75,7 +76,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
     }
     for(const grid of grids){
       if(grid.rows>12||grid.columns>12)continue;
-      let rects=calculateTileRects(area,capacity,{...p,...grid},{columnFirst:true,tableAspectRatio:1.4,profileScale:geometryScale});
+      let rects=calculateTileRects(area,capacity,{...p,...grid},{columnFirst:true,tableAspectRatio:tableAspect,profileScale:geometryScale});
       const minimumRatio=tableMinimum.width/tableMinimum.height;
       if(automaticPolicy&&minimumRatio>=1.38&&minimumRatio<=1.42&&
         rects.some(r=>r.width<tableMinimum.width*scale||r.height<tableMinimum.height*scale)){

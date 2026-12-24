@@ -1,5 +1,6 @@
 import {calculatePokerWorkspace,isGgProcess} from './poker-workspace.js';
 import {stakeBadgeForTitle} from './table-stakes.js';
+import {inferNativeTableAspectRatio} from './native-window-bounds.js';
 const key=r=>`${r.pid??r.processId}:${r.id}`;
 const goodMinimum=m=>m&&['width','height'].every(k=>Number.isFinite(m[k])&&m[k]>0);
 const TABLE_SETTLE_MS=2000;
@@ -11,14 +12,26 @@ export class AutomaticPokerWorkspace {
  kind='automatic-counts';
  #owners=new Map();#minimums=new Map();#arrival=new Map();#nextOrder=1;
  #pending=null;#plan=null;#planKey='';
+ #displayKey='';#nativeAspect=null;
  get active(){return this.#owners.size>0;}
  #ordered(){return [...this.#owners.values()].sort((a,b)=>b.level-a.level||a.order-b.order);}
  get reservations(){return this.#ordered().map((r,slot)=>({...r,slot,target:this.#plan?.tableRects?.[slot]?{...this.#plan.tableRects[slot]}:null}));}
- reset({preserveMinimums=false}={}){this.#owners.clear();this.#pending=null;this.#plan=null;this.#planKey='';this.#arrival.clear();this.#nextOrder=1;if(!preserveMinimums)this.#minimums.clear();}
+ reset({preserveMinimums=false}={}){this.#owners.clear();this.#pending=null;this.#plan=null;this.#planKey='';this.#displayKey='';this.#nativeAspect=null;this.#arrival.clear();this.#nextOrder=1;if(!preserveMinimums)this.#minimums.clear();}
  targetsFor(windows){
   if(this.#plan?.mode!=='full')return null;
   const targets=new Map(this.reservations.map(r=>[key(r),r.target]));
   return windows.map(w=>targets.get(key(w)));
+ }
+ // Called only after TableLayoutManager has just applied a complete exact
+ // layout. Never calibrate from arbitrary idle scans or a user drag.
+ observePlacement({windows,targets,actual,monitor}={}){
+  if(!this.active||this.#nativeAspect!==null||this.#plan?.mode!=='full'||!monitor?.primary||
+   !Array.isArray(windows)||windows.length!==this.#owners.size||!Array.isArray(targets)||
+   JSON.stringify([monitor.displayWorkArea,monitor.scaleFactor])!==this.#displayKey||
+   JSON.stringify(this.targetsFor(windows))!==JSON.stringify(targets))return false;
+  const ratio=inferNativeTableAspectRatio(targets,actual,monitor.scaleFactor);
+  if(ratio===null)return false;
+  this.#nativeAspect=ratio;return true;
  }
  #remember(win,adapter){
   const identity=key(win);let minimum;
@@ -34,9 +47,14 @@ export class AutomaticPokerWorkspace {
    const m=this.#minimums.get(k);if(!m)return unavailable('Waiting for verified table size limits.');
    for(const d of ['width','height'])minimum[d]=Math.max(minimum[d],m[d]);
   }
-  const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,profile]);
+  const displayKey=JSON.stringify([monitor.workArea,monitor.scaleFactor]);
+  if(displayKey!==this.#displayKey){this.#displayKey=displayKey;this.#nativeAspect=null;}
+  const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,profile,this.#nativeAspect]);
   if(signature!==this.#planKey){
-   this.#plan=calculatePokerWorkspace(monitor.workArea,this.#owners.size,{scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile,automaticPolicy:true});
+   const options={scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile,automaticPolicy:true};
+   const calibrated=calculatePokerWorkspace(monitor.workArea,this.#owners.size,{...options,tableAspectRatio:this.#nativeAspect??1.4});
+   this.#plan=calibrated.mode==='full'&&this.#nativeAspect!==null?{...calibrated,nativeTableAspectRatio:this.#nativeAspect}:
+    this.#nativeAspect===null?calibrated:calculatePokerWorkspace(monitor.workArea,this.#owners.size,options);
    this.#planKey=signature;
   }
   return this.#plan;

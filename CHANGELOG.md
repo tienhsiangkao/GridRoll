@@ -4,6 +4,15 @@ All notable changes to GridRoll are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.2] - 2026-12-25 (local preview)
+
+### Fixed
+- Calibrate the automatic table aspect ratio once per display when a freshly
+  applied uniform grid consistently reads back a smaller native size. This
+  targets the reported 21-physical-pixel seam at 4K/150%, without using
+  negative gaps, sacrificing fixed utility reservations, or repeatedly moving
+  settled tables. Native GG appearance still needs live validation.
+
 ## [1.3.1] - 2026-12-25
 
 ### Fixed

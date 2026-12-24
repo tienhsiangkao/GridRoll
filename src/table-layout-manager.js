@@ -98,13 +98,14 @@ function sameIdentity(win,record){const current=identityOf(win);return record&&c
 
 export class TableLayoutManager {
   constructor({ windowManager, log = () => {}, error = console.error,getLayoutWorkArea=monitor=>monitor.workArea,getLayoutTargets=()=>undefined,
-    canMove=win=>win.isVisible?.()!==false&&win.isMinimized?.()!==true,now=()=>performance.now(),isDragging=()=>false } = {}) {
+    canMove=win=>win.isVisible?.()!==false&&win.isMinimized?.()!==true,now=()=>performance.now(),isDragging=()=>false,onLayoutApplied=()=>{} } = {}) {
     if (!windowManager) throw new Error("TableLayoutManager requires a window manager");
     this.windowManager = windowManager;
     this.log = log;
     this.error = error;
     this.getLayoutWorkArea=getLayoutWorkArea;
     this.getLayoutTargets=getLayoutTargets;
+    this.onLayoutApplied=onLayoutApplied;
     this.canMove=canMove;
     this.now=now;this.isDragging=isDragging;this.displayRepair=null;
     this.scanHadNoTables=false;
@@ -233,6 +234,7 @@ export class TableLayoutManager {
     const targets = monitor.targets ?? calculateTileRects(monitor.workArea, orderedWindows.length, profile,{columnFirst:true,tableAspectRatio:ggTables?1.4:undefined});
     const exact=monitor.targets!==undefined;
     let moved = 0;
+    const actual = Array(orderedWindows.length).fill(null);
 
     for (let index = 0; index < orderedWindows.length; index++) {
       const win = orderedWindows[index];
@@ -251,6 +253,7 @@ export class TableLayoutManager {
         let assigned = target;
         try {
           assigned = physicalBounds(win);
+          actual[index] = assigned;
         } catch {}
         this.assignedBounds.set(win.id, { ...(exact?target:assigned) });
       } catch (error) {
@@ -263,6 +266,10 @@ export class TableLayoutManager {
     this.appliedConfig = config;
     this.exactTargets = exact;
     this.applyRequested = false;
+    if(exact&&moved>0&&actual.every(Boolean)){
+      try{if(!this.isDragging())this.onLayoutApplied({windows:orderedWindows,targets,actual,monitor,reason});}
+      catch(error){this.reportError('Layout readback calibration failed',error);}
+    }
     this.log(
       `[layout] Applied "${profile.name}" to ${orderedWindows.length} table(s) on ${monitor.label} (${reason}, moved ${moved})`
     );

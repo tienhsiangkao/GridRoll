@@ -162,6 +162,7 @@ const tableLayoutManager = new TableLayoutManager({
   getLayoutWorkArea:monitor=>workspacePlan&&monitor.primary?workspacePlan.tableArea:monitor.workArea,
   getLayoutTargets:(monitor,ordered)=>workspacePlan&&monitor.primary?
     (pokerWorkspace.active?pokerWorkspace.targetsFor(ordered):workspacePlan.tableRects):undefined,
+  onLayoutApplied:feedback=>{if(!liveTest)pokerWorkspace.observePlacement(feedback);},
   log: (...args) => logVerbose(...args),
   error: (...args) => console.error(...args)
 });
