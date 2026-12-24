@@ -4,6 +4,19 @@ All notable changes to GridRoll are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-25
+
+### Fixed
+- Reserve DPI-scaled physical minimums for native GG Player Notes, Bankroll
+  Challenge and replay windows in automatic layouts. Previously these slots
+  remained at 100% size and could be rejected at higher Windows scales.
+- Prefer a valid Notes/clock shelf when all native tools cannot fit; leave
+  unsupported tools undocked instead of overlapping or undersizing tables.
+- Do not interrupt a drag when a utility is newly opened or its DPI/layout
+  target changes.
+- Add automatic-layout regression tests across 100%, 125%, 150%, 175% and
+  200%, including Notes docking, dragging, reopening and monitor changes.
+
 ## [1.3.0] - 2026-12-01
 
 ### Changed
@@ -56,3 +69,6 @@ All notable changes to GridRoll are listed here. The format follows
 [1.3.0]: https://github.com/tienhsiangkao/GridRoll/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/tienhsiangkao/GridRoll/compare/v1.0.0...v1.2.0
 [1.0.0]: https://github.com/tienhsiangkao/GridRoll/releases/tag/v1.0.0
+
+
+[1.3.1]: https://github.com/tienhsiangkao/GridRoll/compare/v1.3.0...v1.3.1

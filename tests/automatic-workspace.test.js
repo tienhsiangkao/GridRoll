@@ -51,7 +51,7 @@ test('five tables reflow onto a 200% laptop display using the reported minimum s
   assert.deepEqual(r.model.tables.find(w=>w.id===owner.id).physicalBounds(),owner.target);
  }
 });
-test('all transitions 4→6→5→8→9→12→4 and reverse match a fresh current-count layout',()=>{
+test('all transitions 4��6��5��8��9��12��4 and reverse match a fresh current-count layout',()=>{
  for(const sequence of [[4,6,5,8,9,12,4],[12,9,8,5,6,4]]){
   const r=rig(sequence[0]);let now=100,previous=sequence[0];
   for(const n of sequence.slice(1)){
@@ -78,7 +78,7 @@ test('four to five to six takes over immediately and reuses the same first five 
  assert.deepEqual(r.plan.tableRects.slice(0,5),five);
  assert.deepEqual(r.model.moves.slice(before).filter(move=>move.id<=6).map(move=>move.id),[6]);
 });
-test('every ordered pair of counts 1–12 converges independently of its starting count',()=>{
+test('every ordered pair of counts 1�C12 converges independently of its starting count',()=>{
  for(let from=1;from<=12;from++)for(let to=1;to<=12;to++){
   const r=rig(from);r.setCount(to);r.scan(100);r.scan(1600);r.scan(3100);
   assert.equal(r.plan.tableRects.length,to,`${from}->${to}`);
@@ -155,7 +155,7 @@ test('a recognized never-place mixed container still blocks automatic GG topolog
 });
 
 
-test('150% nine to twelve and back uses a minimum-sized clock-shelf fallback',()=>{
+test('150% nine to twelve and back switches between compatible Notes and clock-only shelves',()=>{
  const r=rig(9);r.model.setScale(1.5);r.setWork({x:0,y:0,width:3840,height:2088});r.scan(100);
  r.setCount(12);r.scan(200);r.scan(1800);r.scan(3300);
  assert.equal(r.plan.mode,'full');assert.equal(r.plan.toolsLimited,true);assert.equal(r.plan.tableRects.length,12);
@@ -166,7 +166,12 @@ test('150% nine to twelve and back uses a minimum-sized clock-shelf fallback',()
   for(let j=0;j<i;j++){const b=rects[j];assert.ok(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y);}
  }
  r.setCount(9);r.scan(4000);r.scan(5600);r.scan(7100);
- assert.equal(r.plan.tableRects.length,9);assert.equal(r.plan.toolsLimited,undefined);assert.ok(r.plan.slots.replay);
+ assert.equal(r.plan.tableRects.length,9);assert.equal(r.plan.toolsLimited,true);
+ const notes=r.model.fixtures.find(w=>w.id===102);
+ const slot=fitPokerUtilitySlot(r.plan.slots.notes,r.model.workspaceAdapter.inspect(notes),1.5);
+ assert.ok(slot,'the reserved Notes window must fit its actual native limits');
+ assert.deepEqual(notes.physicalBounds(),slot);
+ assert.equal(r.plan.slots.replay,undefined,'an oversized replay must not displace Notes or tables');
 });
 
 test('display scale transition repairs late resizes within its recovery interval',()=>{
@@ -203,3 +208,4 @@ test('table-count transition recovers a client resize after the new grid is appl
  const moves=r.model.moves.length;now=2200;r.scan(2300);
  assert.equal(r.model.moves.length,moves,'settled windows generate no writes');
 });
+
