@@ -33,7 +33,7 @@ export function fitPokerUtilitySlot(region,info={},scale=1) {
   return {...region,x:region.x+Math.floor((region.width-size.width)/2),...size};
 }
 
-export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={width:560,height:415},replayMinimum={width:898,height:700},replayCount=1,preferSixReviewLayout=false,automaticPolicy=false,tableAspectRatio=1.4,profile={rows:0,columns:0,gap:0,margin:0}}={}) {
+export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={width:560,height:415},replayMinimum={width:898,height:700},replayCount=1,challengeOpen=true,preferSixReviewLayout=false,automaticPolicy=false,tableAspectRatio=1.4,profile={rows:0,columns:0,gap:0,margin:0}}={}) {
   const scale=Number.isFinite(scaleFactor)&&scaleFactor>0?scaleFactor:1;
   const unavailable=()=>({mode:'unavailable',scaleFactor:scale,tableArea:null,tableRects:null,utilities:null,slots:{},
     message:'Equal-size tables and all poker tools cannot fit at their minimum sizes on this display; current positions are preserved.'});
@@ -187,6 +187,24 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
     }
   }
   // Stable tie-breaking prefers the right dock, then fewer unused table cells.
+  // On narrow displays reserve only the visible tools when a full rail
+  // would constrain four tables. Notes keeps its full native width.
+  if(automaticGrid && count===4 && replayCount===0 && !challengeOpen &&
+     !p.gap && !p.margin && size.notes.height+gap+size.clock.height<=work.height){
+    const rail=Math.max(size.notes.width,size.clock.width);
+    const x=work.x+work.width-rail;
+    const before=candidates.length;
+    add({...work,width:work.width-rail},'mixed',()=>({
+      notes:centered(x,work.y,rail,size.notes),
+      clock:centered(x,work.y+size.notes.height+gap,rail,size.clock)
+    }),[{x,y:work.y,width:rail,height:work.height}]);
+    if(candidates.length>before){
+      const compact=candidates.pop();
+      if(!before||candidates.every(c=>compact.score>c.score)){
+        candidates.push({...compact,toolsLimited:true,message:'Four tables with docked Player Notes and clock.'});
+      }
+    }
+  }
   const dockOrder={right:0,bottom:1,mixed:2};
   const utilityArea=p=>Object.values(p.slots).reduce((sum,r)=>sum+r.width*r.height,0);
   candidates.sort((a,b)=>b.score-a.score||utilityArea(b)-utilityArea(a)||dockOrder[a.dock]-dockOrder[b.dock]||a.slots.clock.y-b.slots.clock.y||

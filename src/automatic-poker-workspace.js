@@ -1,4 +1,4 @@
-import {calculatePokerWorkspace,isGgProcess} from './poker-workspace.js';
+import {calculatePokerWorkspace,isGgProcess,classifyPokerUtility} from './poker-workspace.js';
 import {stakeBadgeForTitle} from './table-stakes.js';
 import {inferNativeTableAspectRatio} from './native-window-bounds.js';
 const key=r=>`${r.pid??r.processId}:${r.id}`;
@@ -58,7 +58,7 @@ export class AutomaticPokerWorkspace {
   while(this.#minimums.size>512){const stale=[...this.#minimums.keys()].find(k=>!this.#owners.has(k));if(!stale)break;this.#minimums.delete(stale);}
   return this.#minimums.has(identity);
  }
- #geometry(monitor,profile,now,replayCount){
+ #geometry(monitor,profile,now,replayCount,challengeOpen){
   if(!this.active)return null;
   const minimum={width:0,height:0};
   for(const k of this.#owners.keys()){
@@ -67,9 +67,9 @@ export class AutomaticPokerWorkspace {
   }
   const displayKey=JSON.stringify([monitor.workArea,monitor.scaleFactor]);
   if(displayKey!==this.#displayKey){this.#displayKey=displayKey;this.#nativeAspect=null;this.#nativeSample=null;}
-  const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,profile,replayCount,this.#nativeAspect]);
+  const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,profile,replayCount,challengeOpen,this.#nativeAspect]);
   if(signature!==this.#planKey){
-   const options={scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile,replayCount,automaticPolicy:true};
+   const options={scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile,replayCount,challengeOpen,automaticPolicy:true};
    const calibrated=calculatePokerWorkspace(monitor.workArea,this.#owners.size,{...options,tableAspectRatio:this.#nativeAspect??1.4});
    this.#plan=calibrated.mode==='full'&&this.#nativeAspect!==null?{...calibrated,nativeTableAspectRatio:this.#nativeAspect}:
     this.#nativeAspect===null?calibrated:calculatePokerWorkspace(monitor.workArea,this.#owners.size,options);
@@ -155,13 +155,17 @@ export class AutomaticPokerWorkspace {
    }
    while(map.size>512){const stale=[...map.keys()].find(k=>!this.#owners.has(k)&&!desired.has(k));if(!stale)break;map.delete(stale);}
   }
-  let plan=this.#geometry(monitor,profile,now,replayCount);
+  const challengeOpen=this.#owners.size===4 && replayCount===0 && nativeWindows.some(w=>{
+   try{return classifyPokerUtility(w)==='challenge' && adapter.visible(w)!==false;}
+   catch{return true;}
+  });
+  let plan=this.#geometry(monitor,profile,now,replayCount,challengeOpen);
   if(!this.active){
    if(!gg.length&&visible.length&&!this.#plan)return {plan:null,layoutWindows:visible};
    return {plan:gg.length?unavailable('Waiting for verified GG table metadata.'):null,layoutWindows:[]};
   }
   const layoutWindows=gg.filter(w=>this.#owners.has(key(w))&&positive(w));
-  if(this.#observeStableNativeBounds({windows:layoutWindows,adapter,monitor,now,blocked}))plan=this.#geometry(monitor,profile,now,replayCount);
+  if(this.#observeStableNativeBounds({windows:layoutWindows,adapter,monitor,now,blocked}))plan=this.#geometry(monitor,profile,now,replayCount,challengeOpen);
   return {plan,layoutWindows};
  }
 }

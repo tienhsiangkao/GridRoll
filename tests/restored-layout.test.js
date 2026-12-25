@@ -53,3 +53,21 @@ test('left edge stays fixed when WPT closes on a 150% 4K display',()=>{
  assert.equal(p.tableRects[1].x,0);
  assert.equal(p.tableRects[2].x,1461);
 });
+
+test('laptop four-table mode uses the free width up to the Notes edge',()=>{
+ const work={x:0,y:0,width:2560,height:1552};
+ const options={automaticPolicy:true,scaleFactor:1,replayCount:0};
+ const p=calculatePokerWorkspace(work,4,{...options,challengeOpen:false});
+ assert.deepEqual(p.tableRects[0],{x:0,y:0,width:1078,height:770});
+ assert.equal(p.slots.notes.width,404);
+ assert.equal(p.tableRects[2].x+p.tableRects[2].width,p.slots.notes.x);
+ assert.equal(p.tableRects[3].y+p.tableRects[3].height,1540);
+ assert.ok(p.slots.clock.y+p.slots.clock.height<=work.height);
+ const full=calculatePokerWorkspace(work,4,{...options,challengeOpen:true});
+ assert.ok(full.slots.challenge);
+ assert.equal(full.tableRects[0].width,1064);
+ for(const n of [4,6,8])for(const replayCount of [0,1]){
+  const o={automaticPolicy:true,scaleFactor:1.5,replayCount};
+  assert.deepEqual(calculatePokerWorkspace(area,n,{...o,challengeOpen:false}),calculatePokerWorkspace(area,n,o));
+ }
+});

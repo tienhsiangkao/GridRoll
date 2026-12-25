@@ -4,6 +4,10 @@ All notable changes to GridRoll are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.5] - 2026-12-25 (local preview)
+
+- Give four automatic GG tables the available width next to Player Notes when Challenge and Replay are closed. Restore the full dock when needed.
+
 ## [1.3.4] - 2026-12-25 (local preview)
 
 - Anchor automatic table grids to the selected work area’s left edge, including after the last WPT table closes. Keep the six-table utility shelf centered.
