@@ -22,7 +22,7 @@ for(const [count,width,height,rows,compact=false] of [[4,1467,1047,2],[6,982,702
     let plan=calculatePokerWorkspace(work,count,options);
     const manager=new TableLayoutManager({windowManager:{getMonitors:()=>[monitor]},getLayoutWorkArea:()=>plan.tableArea,getLayoutTargets:()=>plan.tableRects});
     assert.equal(manager.maybeArrange(tables,config),true);
-    const originX=count===6&&!compact?447:0;
+    const originX=0;
     assert.deepEqual(tables[count-1].getBounds(),{x:originX,y:0,width,height});
     const expected=[tables[count-1],...tables.slice(0,count-1)].map((_,i)=>({x:originX+Math.floor(i/rows)*width,y:(i%rows)*height,width,height}));
     assert.deepEqual([tables[count-1],...tables.slice(0,count-1)].map(w=>w.getBounds()),expected);

@@ -160,7 +160,7 @@ test('two full replays remain separate within bounds at multiple display scales 
 test('preferred six-table workspace has one short shared replay below a three-by-two playing block',()=>{
   const p=calculatePokerWorkspace(work,6,{preferSixReviewLayout:true});
   assert.equal(p.mode,'full');assert.deepEqual(p.grid,{rows:2,columns:3});
-  assert.deepEqual(p.tableRects[0],{x:447,y:0,width:982,height:702});
+  assert.deepEqual(p.tableRects[0],{x:0,y:0,width:982,height:702});
   assert.deepEqual(p.slots.replay,{x:2059,y:1412,width:898,height:700});
   assert.equal(p.slots.replay2,undefined);assert.deepEqual(p.sharedRoles,['replay']);
   assert.equal(p.slots.clock.y,p.slots.notes.y);assert.equal(p.slots.notes.y,p.slots.challenge.y);

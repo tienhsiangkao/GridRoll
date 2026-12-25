@@ -38,3 +38,18 @@ test('Puke cash title with three amounts joins four GG windows and excludes the 
  assert.ok(rs.slice(0,4).every(r=>r.x<rs[4].x));
  for(const [i,a] of rs.entries())for(const b of rs.slice(i+1))assert.ok(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y);
 });
+
+test('automatic grids keep spare width on the right at every supported count',()=>{
+ for(const x of [0,-3840,1920])for(const scaleFactor of [1,1.25,1.5])for(const replayCount of [0,1])for(const tableAspectRatio of [1.4,1.382])for(let count=1;count<=12;count++){
+  const p=calculatePokerWorkspace({...area,x},count,{automaticPolicy:true,scaleFactor,replayCount,tableAspectRatio});
+  if(!p.tableRects){assert.equal(p.mode,'unavailable');continue;}
+  assert.equal(p.tableArea.x,x);
+  for(const y of new Set(p.tableRects.map(r=>r.y)))assert.equal(Math.min(...p.tableRects.filter(r=>r.y===y).map(r=>r.x)),x);
+ }
+});
+test('left edge stays fixed when WPT closes on a 150% 4K display',()=>{
+ const p=calculatePokerWorkspace(area,4,{automaticPolicy:true,scaleFactor:1.5,replayCount:0});
+ assert.deepEqual(p.tableRects[0],{x:0,y:0,width:1461,height:1044});
+ assert.equal(p.tableRects[1].x,0);
+ assert.equal(p.tableRects[2].x,1461);
+});

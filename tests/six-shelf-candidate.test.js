@@ -5,9 +5,9 @@ import {SixShelfSession} from '../src/table-slot-session.js';
 
 const work={x:0,y:0,width:3840,height:2112};
 const expectedTables=[
- {x:447,y:0,width:982,height:702},{x:447,y:702,width:982,height:702},
- {x:1429,y:0,width:982,height:702},{x:1429,y:702,width:982,height:702},
- {x:2411,y:0,width:982,height:702},{x:2411,y:702,width:982,height:702}];
+ {x:0,y:0,width:982,height:702},{x:0,y:702,width:982,height:702},
+ {x:982,y:0,width:982,height:702},{x:982,y:702,width:982,height:702},
+ {x:1964,y:0,width:982,height:702},{x:1964,y:702,width:982,height:702}];
 const records=()=>[
  {id:11,pid:700,level:10,visible:true},{id:12,pid:700,level:25,visible:true},
  {id:13,pid:700,level:10,visible:true},{id:14,pid:700,level:50,visible:true},
@@ -27,7 +27,7 @@ function verifyGeometry(p,area,scale){
  assert.equal(p.tableRects[1].y,t.y+t.height);
  assert.equal(p.tableRects[2].x,t.x+t.width);
  assert.equal(p.tableRects[4].x,t.x+2*t.width);
- assert.ok(Math.abs((t.x-area.x)-(area.x+area.width-p.tableRects[5].x-t.width))<=1);
+ assert.equal(t.x,area.x);
  for(let i=0;i<rectangles.length;i++)for(let j=i+1;j<rectangles.length;j++){
   const a=rectangles[i],b=rectangles[j],gap=i<6&&j<6?0:Math.ceil(8*scale);
   assert.ok(a.x+a.width+gap<=b.x||b.x+b.width+gap<=a.x||a.y+a.height+gap<=b.y||b.y+b.height+gap<=a.y);
@@ -40,7 +40,7 @@ function verifyGeometry(p,area,scale){
  }
 }
 
-test('accepted 4K arrangement preserves table size and centers both groups',()=>{
+test('accepted 4K arrangement preserves table size and left-aligns tables above centered tools',()=>{
  const p=calculateSixShelf(work);
  assert.deepEqual(p.tableRects,expectedTables);
  assert.deepEqual(p.slots,{
@@ -50,7 +50,7 @@ test('accepted 4K arrangement preserves table size and centers both groups',()=>
 });
 test('nonzero and negative monitor origins translate all rectangles without resizing',()=>{
  const area={...work,x:-3840,y:47},p=calculateSixShelf(area);
- assert.deepEqual(p.tableRects[0],{x:-3393,y:47,width:982,height:702});
+ assert.deepEqual(p.tableRects[0],{x:-3840,y:47,width:982,height:702});
  assert.deepEqual(p.slots.clock,{x:-2957,y:1459,width:324,height:192});
  verifyGeometry(p,area,1);
 });
@@ -179,7 +179,7 @@ test('display reflow changes geometry but retains each identity slot',()=>{
  s.setPlan(calculateSixShelf({...work,x:-3840,y:40}));
  const next=s.sync(records()).reservations;
  assert.deepEqual(next.map(r=>[r.id,r.pid,r.slot]),initial.map(r=>[r.id,r.pid,r.slot]));
- assert.deepEqual(next[0].target,{x:-3393,y:40,width:982,height:702});
+ assert.deepEqual(next[0].target,{x:-3840,y:40,width:982,height:702});
 });
 test('verified canonical-handle migration preserves the original slot',()=>{
  const s=new SixShelfSession(calculateSixShelf(work));s.sync(records());

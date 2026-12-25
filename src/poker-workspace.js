@@ -82,11 +82,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
         rects.some(r=>r.width<tableMinimum.width*scale||r.height<tableMinimum.height*scale)){
         rects=calculateTileRects(area,capacity,{...p,...grid},{columnFirst:true,tableAspectRatio:minimumRatio,profileScale:geometryScale});
       }
-      if(automaticPolicy){
-        const left=Math.min(...rects.map(r=>r.x)),occupied=Math.max(...rects.map(r=>r.x+r.width))-left;
-        const dx=Math.floor((area.width-occupied)/2)-(left-area.x);
-        rects=rects.map(r=>({...r,x:r.x+dx}));
-      }
+      // Keep the tile origin at the work-area edge. Spare width belongs on the right.
       if(rects.some(r=>r.width<tableMinimum.width*scale||r.height<tableMinimum.height*scale))continue;
       const right=Math.max(...rects.map(r=>r.x+r.width)),bottom=Math.max(...rects.map(r=>r.y+r.height));
       const utilities=dock==='right'?{x:right+gap,y:work.y,width:work.x+work.width-right-gap,height:work.height}:

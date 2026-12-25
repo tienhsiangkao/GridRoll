@@ -4,6 +4,10 @@ All notable changes to GridRoll are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.4] - 2026-12-25 (local preview)
+
+- Anchor automatic table grids to the selected work area’s left edge, including after the last WPT table closes. Keep the six-table utility shelf centered.
+
 ## [1.3.3] - 2026-12-25 (local preview)
 
 ### Fixed

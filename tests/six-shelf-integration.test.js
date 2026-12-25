@@ -29,7 +29,7 @@ function rig(scale=1){
 test('preferred six-table app planner selects the accepted centered shelf',()=>{
  const p=calculatePokerWorkspace(work,6,{preferSixReviewLayout:true});
  assert.equal(p.layout,'six-centered-shelf');
- assert.deepEqual(p.tableRects[0],{x:447,y:0,width:982,height:702});
+ assert.deepEqual(p.tableRects[0],{x:0,y:0,width:982,height:702});
  assert.deepEqual(p.slots.replay,{x:2059,y:1412,width:898,height:700});
 });
 test('actual layout manager keeps all survivor bounds through six-to-zero-to-six visibility',()=>{
@@ -67,7 +67,7 @@ test('display changes update all slot targets without changing identity order',(
  const r=rig();r.scan();const order=r.shelf.reservations.map(w=>[w.id,w.slot]);
  const p=r.shelf.update(r.tables.map(w=>({id:w.id,pid:w.processId,level:w.level})),{workArea:{...work,x:-3840,y:40}});
  assert.deepEqual(r.shelf.reservations.map(w=>[w.id,w.slot]),order);
- assert.deepEqual(p.tableRects[0],{x:-3393,y:40,width:982,height:702});
+ assert.deepEqual(p.tableRects[0],{x:-3840,y:40,width:982,height:702});
 });
 test('unavailable display retains reservations and suppresses placement targets until fit returns',()=>{
  const r=rig();r.scan();const observed=r.tables.map(w=>({id:w.id,pid:w.processId,level:w.level}));

@@ -30,7 +30,7 @@ export function calculateSixShelf(work,options={}){
   width=cellWidth;height=Number(BigInt(width)*5n/7n);
  }
  if(width<minimum.width||height<minimum.height)return null;
- const tableX=work.x+Math.floor((work.width-width*3)/2);
+ const tableX=work.x;
  const tableRects=Array.from({length:6},(_,i)=>({x:tableX+Math.floor(i/2)*width,
   y:work.y+(i%2)*height,width,height}));
  const shelf={x:work.x+Math.floor((work.width-shelfWidth)/2),
@@ -42,5 +42,5 @@ export function calculateSixShelf(work,options={}){
  return {mode:'full',layout:'six-centered-shelf',dock:'bottom',scaleFactor,workArea:{...work},
   grid:{rows:2,columns:3},tableArea:{x:tableX,y:work.y,width:width*3,height:height*2},
   tableRects,shelf,utilities:shelf,utilityRegions:[shelf],slots,sharedRoles:['replay'],
-  message:'Six equal-size tables centered above a fixed clock, notes, challenge and shared replay shelf.'};
+  message:'Six equal-size tables aligned left above a fixed clock, notes, challenge and shared replay shelf.'};
 }
