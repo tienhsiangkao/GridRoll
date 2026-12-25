@@ -6,7 +6,48 @@ import {
 } from "./table-layout.js";
 import { stakeBadgeForTitle } from './table-stakes.js';
 import {physicalToNativeBounds,nativeReadbackBounds} from './native-window-bounds.js';
+import { isCoinPokerContainerWindow, isWptGlobalTableWindow } from './window-classifier.js';
+import { isGgProcess } from './poker-workspace.js';
 function stakeLevel(win) {try{return stakeBadgeForTitle(win.getTitle?.()||win.title||'')?.level||0;}catch{return 0;}}
+
+function fitPokerTableToCell(win, cell, originalBounds) {
+  let ratio = 0;
+  if (isGgProcess(win)) {
+    ratio = 7 / 5;
+  } else if (isWptGlobalTableWindow(win) || isCoinPokerContainerWindow(win)) {
+    const originalRatio = originalBounds.width / originalBounds.height;
+    // Treat extreme shapes as previously stretched or maximized windows.
+    ratio = originalRatio >= 4 / 3 && originalRatio <= 16 / 9 + 0.002
+      ? originalRatio
+      : 3 / 2;
+  }
+  if (!ratio) return cell;
+
+  const width = Math.max(1, Math.min(cell.width, Math.floor(cell.height * ratio)));
+  const height = Math.max(1, Math.min(cell.height, Math.round(width / ratio)));
+  return { ...cell, width, height };
+}
+
+function compactTableTargets(targets, gap) {
+  const columnWidths = new Map();
+  const rowHeights = new Map();
+  for (const { x, y, width, height } of targets) {
+    columnWidths.set(x, Math.max(columnWidths.get(x) || 0, width));
+    rowHeights.set(y, Math.max(rowHeights.get(y) || 0, height));
+  }
+  function offsets(sizes) {
+    const starts = [...sizes.keys()].sort((a, b) => a - b);
+    let position = starts[0];
+    return new Map(starts.map(start => {
+      const offset = position;
+      position += sizes.get(start) + gap;
+      return [start, offset];
+    }));
+  }
+  const columns = offsets(columnWidths);
+  const rows = offsets(rowHeights);
+  return targets.map(rect => ({ ...rect, x: columns.get(rect.x), y: rows.get(rect.y) }));
+}
 
 function monitorDescriptors(windowManager, reportError) {
   let monitors = [];
@@ -91,23 +132,22 @@ function exactPhysicalBounds(a,b,scale=1) {
   // NWM floors physical/scale when reading logical coordinates. At fractional
   // DPI that loses less than one logical pixel even after a successful move.
   const expected=scale>1?nativeReadbackBounds(b,scale):b;
-  return a&&expected&&['x','y','width','height'].every(k=>Math.abs(a[k]-expected[k])<0.001);
+  return boundsApproximatelyEqual(a,b,0)||boundsApproximatelyEqual(a,expected,0);
 }
 function identityOf(win){return {pid:win.processId,path:String(win.path||'').replaceAll('\\','/').toLowerCase()};}
 function sameIdentity(win,record){const current=identityOf(win);return record&&current.pid===record.pid&&current.path===record.path;}
 
 export class TableLayoutManager {
   constructor({ windowManager, log = () => {}, error = console.error,getLayoutWorkArea=monitor=>monitor.workArea,getLayoutTargets=()=>undefined,
-    canMove=win=>win.isVisible?.()!==false&&win.isMinimized?.()!==true,now=()=>performance.now(),isDragging=()=>false,onLayoutApplied=()=>{} } = {}) {
+    canMove=win=>win.isVisible?.()!==false&&win.isMinimized?.()!==true,now=()=>performance.now(),isDragging=()=>false,deferRecovery=()=>false } = {}) {
     if (!windowManager) throw new Error("TableLayoutManager requires a window manager");
     this.windowManager = windowManager;
     this.log = log;
     this.error = error;
     this.getLayoutWorkArea=getLayoutWorkArea;
     this.getLayoutTargets=getLayoutTargets;
-    this.onLayoutApplied=onLayoutApplied;
     this.canMove=canMove;
-    this.now=now;this.isDragging=isDragging;this.displayRepair=null;
+    this.now=now;this.isDragging=isDragging;this.deferRecovery=deferRecovery;this.displayRepair=null;
     this.scanHadNoTables=false;
     this.originalBounds = new Map();
     this.originalIdentities = new Map();
@@ -147,10 +187,17 @@ export class TableLayoutManager {
     return this.getMonitorDescriptors().map(({ monitor, ...descriptor }) => descriptor);
   }
 
+  layoutOrder(windows) {
+    const ordered=this.orderedWindows(windows);
+    const groupGG=ordered.some(isGgProcess)&&ordered.some(isWptGlobalTableWindow)&&
+      ordered.every(w=>isGgProcess(w)||isWptGlobalTableWindow(w));
+    return ordered.sort((a,b)=>(groupGG?Number(isGgProcess(b))-Number(isGgProcess(a)):0)||this.levelOf(b)-this.levelOf(a));
+  }
+
   layoutMonitor(profile,windows) {
     const monitor=resolveMonitor(this.getMonitorDescriptors(),profile);
     if(!monitor)return null;
-    const ordered=this.orderedWindows(windows).sort((a,b)=>this.levelOf(b)-this.levelOf(a));
+    const ordered=this.layoutOrder(windows);
     return {...monitor,displayWorkArea:monitor.workArea,workArea:this.getLayoutWorkArea(monitor),targets:this.getLayoutTargets(monitor,ordered,profile)};
   }
 
@@ -225,20 +272,31 @@ export class TableLayoutManager {
 
     // Stable ties retain arrival order. Fill down each column so the highest
     // stakes remain grouped on the left, including Zoom and named NL tables.
-    const orderedWindows = this.orderedWindows(windows).sort((a,b)=>this.levelOf(b)-this.levelOf(a));
-    // GG-family tables render into a bounded aspect range. Filling arbitrary
-    // desktop cells produces pillarboxing/letterboxing inside the client.
-    // Use the same 7:5 table shape at every grid size; other clients retain
-    // their existing layout behavior.
-    const ggTables=orderedWindows.every(win=>/(?:^|[\\/])(?:ggnet|ggpoker|ggpcom|natural8|natural8net)[.]exe$/i.test(String(win.path||win.processPath||'')));
-    const targets = monitor.targets ?? calculateTileRects(monitor.workArea, orderedWindows.length, profile,{columnFirst:true,tableAspectRatio:ggTables?1.4:undefined});
+    const orderedWindows = this.layoutOrder(windows);
+    const layoutSignature = this.signature(orderedWindows, profile, monitor);
+    // Give single-client grids a consistent table shape across grid sizes.
+    const ggTables = orderedWindows.every(isGgProcess);
+    const cells = monitor.targets ?? calculateTileRects(monitor.workArea, orderedWindows.length, profile, {
+      columnFirst: true,
+      tableAspectRatio: ggTables ? 7 / 5 : undefined
+    });
     const exact=monitor.targets!==undefined;
+    if(this.settledGgLayout?.signature!==layoutSignature)this.settledGgLayout=null;
+    const settled = this.settledGgLayout?.signature === layoutSignature ? this.settledGgLayout.targets : null;
+    const targets = settled ?? (exact || ggTables ? cells : compactTableTargets(orderedWindows.map((win, index) => {
+      try {
+        const original = sameIdentity(win, this.originalIdentities.get(win.id))
+          ? this.originalBounds.get(win.id)
+          : physicalBounds(win);
+        return fitPokerTableToCell(win, cells[index], original);
+      } catch {
+        return cells[index];
+      }
+    }), profile.gap));
     let moved = 0;
-    const actual = Array(orderedWindows.length).fill(null);
 
     for (let index = 0; index < orderedWindows.length; index++) {
       const win = orderedWindows[index];
-      const target = targets[index];
       try {
         if(!this.movable(win))continue;
         const current = physicalBounds(win);
@@ -246,6 +304,7 @@ export class TableLayoutManager {
           this.originalBounds.set(win.id, { ...current });
           this.originalIdentities.set(win.id,identityOf(win));
         }
+        const target = targets[index];
         if (!(exact?exactPhysicalBounds(current,target,windowScale(win)):boundsApproximatelyEqual(current,target))) {
           setPhysicalBounds(win, target);
           moved++;
@@ -253,27 +312,76 @@ export class TableLayoutManager {
         let assigned = target;
         try {
           assigned = physicalBounds(win);
-          actual[index] = assigned;
         } catch {}
-        this.assignedBounds.set(win.id, { ...(exact?target:assigned) });
+        // Keep Windows' observed result when the resize landed within two
+        // physical pixels, so the recovery scan won't repeat the same move.
+        this.assignedBounds.set(win.id, { ...(exact&&!boundsApproximatelyEqual(assigned,target,2)?target:assigned) });
       } catch (error) {
         this.reportError(`Failed to position table ${win.id}`, error);
       }
     }
 
-    this.lastSignature = this.signature(orderedWindows, profile, monitor);
+    const mixedWpt=orderedWindows.some(isWptGlobalTableWindow)&&orderedWindows.some(isGgProcess);
+    this.seamCheck = !settled && ((exact && ggTables) || mixedWpt) && profile.gap === 0
+      ? { orderedWindows, targets, mixedWpt, workArea: monitor.workArea, due: this.now() + 400, expires:this.now()+6000 }
+      : null;
+
+    this.lastSignature = layoutSignature;
     this.active = this.assignedBounds.size > 0;
     this.appliedConfig = config;
     this.exactTargets = exact;
     this.applyRequested = false;
-    if(exact&&moved>0&&actual.every(Boolean)){
-      try{if(!this.isDragging())this.onLayoutApplied({windows:orderedWindows,targets,actual,monitor,reason});}
-      catch(error){this.reportError('Layout readback calibration failed',error);}
-    }
     this.log(
       `[layout] Applied "${profile.name}" to ${orderedWindows.length} table(s) on ${monitor.label} (${reason}, moved ${moved})`
     );
     return true;
+  }
+
+  closeGgSeams(signature) {
+    if (!this.seamCheck || this.now() < this.seamCheck.due) return false;
+    if(this.now()<=this.seamCheck.expires&&(this.isDragging()||this.deferRecovery()))return false;
+    const { orderedWindows, targets, workArea, mixedWpt, expires } = this.seamCheck;
+    this.seamCheck = null;
+    if (signature !== this.lastSignature||this.now()>expires) return false;
+    try {
+      if (this.isDragging() || !orderedWindows.every(win => this.movable(win))) return false;
+      const readbacks = new Map(orderedWindows.map(win => [win.id, physicalBounds(win)]));
+      const measured = orderedWindows.map(win=>readbacks.get(win.id));
+      if(measured.some((r,i)=>!sameIdentity(orderedWindows[i],this.originalIdentities.get(orderedWindows[i].id))||r.width<targets[i].width*.9||r.height<targets[i].height*.9||Math.abs(r.x-targets[i].x)>targets[i].width*.1||Math.abs(r.y-targets[i].y)>targets[i].height*.1))return false;
+      const ggIndexes=orderedWindows.map((w,i)=>isGgProcess(w)?i:-1).filter(i=>i>=0);
+      const width = Math.floor(Math.min(...ggIndexes.map(i=>Math.min(measured[i].width,targets[i].width))));
+      const height = Math.floor(Math.min(...ggIndexes.map(i=>Math.min(measured[i].height,targets[i].height))));
+      // Use a size every table accepted so edges meet across the entire grid,
+      // even when two client windows rounded their sizes differently.
+      const fitted = targets.map((rect,i) => mixedWpt&&!isGgProcess(orderedWindows[i]) ? {...rect,width:Math.floor(Math.min(rect.width,measured[i].width)),height:Math.floor(Math.min(rect.height,measured[i].height))} : ({ ...rect, width, height }));
+      const shrank = orderedWindows.some((win, index) => {
+        const actual = readbacks.get(win.id), target = targets[index];
+        const scale = windowScale(win);
+        const rounding = scale > 1 ? Math.ceil(scale) : 0;
+        return actual.width < target.width - rounding || actual.height < target.height - rounding;
+      });
+      if (shrank && validTargets(fitted, orderedWindows.length, workArea)) {
+        const compact = compactTableTargets(fitted, 0);
+        if(!validTargets(compact,orderedWindows.length,workArea))return false;
+        for (const [index, win] of orderedWindows.entries()) {
+          try {
+            const target = compact[index];
+            if (!exactPhysicalBounds(readbacks.get(win.id), target, windowScale(win))) {
+              setPhysicalBounds(win, target);
+            }
+            this.assignedBounds.set(win.id, target);
+          } catch (error) {
+            this.reportError(`Failed to close the seam beside table ${win.id}`, error);
+          }
+        }
+        this.settledGgLayout = { signature, targets: compact };
+        this.displayRepair = null;
+        return true;
+      }
+    } catch (error) {
+      this.reportError("Failed to measure settled GG table bounds", error);
+    }
+    return false;
   }
 
   hasDrift(windows) {
@@ -318,6 +426,8 @@ export class TableLayoutManager {
     if(config.autoArrange&&(displayChanged||topologyChanged||targetsChanged||workAreaChanged||returningFromEmpty||initialApply)){
       this.displayRepair={signature,due:now+1500,expires:now+6000};
     }
+    if (this.closeGgSeams(signature)) return true;
+    if(this.active&&!this.applyRequested&&signature===this.lastSignature&&this.deferRecovery())return false;
     if(this.displayRepair&&now>=this.displayRepair.due){
       if(now>this.displayRepair.expires)this.displayRepair=null;
       else if(this.isDragging())this.displayRepair.due=now+500;
@@ -364,6 +474,7 @@ export class TableLayoutManager {
   }
 
   stop(rawConfig, reason = 'disabled') {
+    this.seamCheck=null;this.settledGgLayout=null;
     this.displayRepair=null;
     if (normalizeTableLayoutSettings(rawConfig).restoreOnStop) return this.restore(reason);
     this.originalBounds.clear();
@@ -379,6 +490,7 @@ export class TableLayoutManager {
   }
 
   restore(reason = "disabled") {
+    this.seamCheck=null;this.settledGgLayout=null;
     this.displayRepair=null;
     this.active = false;
     this.appliedConfig = null;

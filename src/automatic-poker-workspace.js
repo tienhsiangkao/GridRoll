@@ -4,6 +4,8 @@ import {inferNativeTableAspectRatio} from './native-window-bounds.js';
 const key=r=>`${r.pid??r.processId}:${r.id}`;
 const goodMinimum=m=>m&&['width','height'].every(k=>Number.isFinite(m[k])&&m[k]>0);
 const TABLE_SETTLE_MS=2000;
+const NATIVE_SAMPLE_SETTLE_MS=300,NATIVE_SAMPLE_WINDOW_MS=15000,NATIVE_SAMPLE_MAX_GAP_MS=3000;
+const boundsKey=r=>Object.fromEntries(['x','y','width','height'].map(k=>[k,r?.[k]]));
 const unavailable=message=>({mode:'unavailable',layout:'automatic-count-grid',tableArea:null,tableRects:null,slots:{},sharedRoles:['replay'],message});
 
 // One identity/count lifecycle for every automatic GG layout. Native operations
@@ -13,25 +15,41 @@ export class AutomaticPokerWorkspace {
  #owners=new Map();#minimums=new Map();#arrival=new Map();#nextOrder=1;
  #pending=null;#plan=null;#planKey='';
  #displayKey='';#nativeAspect=null;
+ #calibrationStarted=null;#nativeSample=null;#calibrationStatus={state:'idle'};
  get active(){return this.#owners.size>0;}
+ get calibrationStatus(){return {...this.#calibrationStatus};}
  #ordered(){return [...this.#owners.values()].sort((a,b)=>b.level-a.level||a.order-b.order);}
  get reservations(){return this.#ordered().map((r,slot)=>({...r,slot,target:this.#plan?.tableRects?.[slot]?{...this.#plan.tableRects[slot]}:null}));}
- reset({preserveMinimums=false}={}){this.#owners.clear();this.#pending=null;this.#plan=null;this.#planKey='';this.#displayKey='';this.#nativeAspect=null;this.#arrival.clear();this.#nextOrder=1;if(!preserveMinimums)this.#minimums.clear();}
+ reset({preserveMinimums=false}={}){this.#owners.clear();this.#pending=null;this.#plan=null;this.#planKey='';this.#displayKey='';this.#nativeAspect=null;this.#calibrationStarted=null;this.#nativeSample=null;this.#calibrationStatus={state:'idle'};this.#arrival.clear();this.#nextOrder=1;if(!preserveMinimums)this.#minimums.clear();}
  targetsFor(windows){
   if(this.#plan?.mode!=='full')return null;
   const targets=new Map(this.reservations.map(r=>[key(r),r.target]));
   return windows.map(w=>targets.get(key(w)));
  }
- // Called only after TableLayoutManager has just applied a complete exact
- // layout. Never calibrate from arbitrary idle scans or a user drag.
- observePlacement({windows,targets,actual,monitor}={}){
-  if(!this.active||this.#nativeAspect!==null||this.#plan?.mode!=='full'||!monitor?.primary||
-   !Array.isArray(windows)||windows.length!==this.#owners.size||!Array.isArray(targets)||
-   JSON.stringify([monitor.displayWorkArea,monitor.scaleFactor])!==this.#displayKey||
-   JSON.stringify(this.targetsFor(windows))!==JSON.stringify(targets))return false;
+ // Sample the complete grid before the table manager writes again. GG may
+ // report the requested bounds immediately after MoveWindow, then constrain
+ // them later. Require two coherent, stable pre-write scans within a bounded
+ // startup/reflow window; never calibrate from arbitrary idle or drag states.
+ #observeStableNativeBounds({windows,adapter,monitor,now,blocked}){
+  if(this.#nativeAspect!==null||this.#plan?.mode!=='full'||this.#calibrationStarted===null)return false;
+  const invalidate=state=>{this.#nativeSample=null;this.#calibrationStatus={state};return false;};
+  if(!Number.isFinite(now)||now<this.#calibrationStarted||now-this.#calibrationStarted>NATIVE_SAMPLE_WINDOW_MS)return invalidate('expired');
+  if(blocked||this.#pending||windows.length!==this.#owners.size||windows.length<2)return invalidate('waiting-complete-grid');
+  try{if(adapter.isDragging?.()!==false)return invalidate('waiting-mouse-release');}catch{return invalidate('waiting-mouse-release');}
+  const ordered=[...windows].sort((a,b)=>key(a).localeCompare(key(b))),targets=this.targetsFor(ordered);
+  let actual;try{actual=ordered.map(w=>adapter.bounds(w));}catch{return invalidate('unavailable-readback');}
   const ratio=inferNativeTableAspectRatio(targets,actual,monitor.scaleFactor);
-  if(ratio===null)return false;
-  this.#nativeAspect=ratio;return true;
+  if(ratio===null)return invalidate('no-uniform-shrink');
+  const sampleKey=JSON.stringify([ordered.map(key),targets.map(boundsKey)]);
+  const tolerance=Math.max(1,monitor.scaleFactor);
+  const consistent=this.#nativeSample?.key===sampleKey&&Math.abs(this.#nativeSample.ratio-ratio)<=.002&&
+   actual.every((r,i)=>['x','y','width','height'].every(k=>Math.abs(r[k]-this.#nativeSample.actual[i][k])<=tolerance));
+  if(!consistent||now<this.#nativeSample.last||now-this.#nativeSample.last>NATIVE_SAMPLE_MAX_GAP_MS){
+   this.#nativeSample={key:sampleKey,since:now,last:now,ratio,actual:actual.map(boundsKey)};this.#calibrationStatus={state:'sampling',ratio};return false;
+  }
+  this.#nativeSample.last=now;
+  if(now-this.#nativeSample.since<NATIVE_SAMPLE_SETTLE_MS)return false;
+  this.#nativeAspect=ratio;this.#nativeSample=null;this.#calibrationStatus={state:'calibrated',ratio};return true;
  }
  #remember(win,adapter){
   const identity=key(win);let minimum;
@@ -40,7 +58,7 @@ export class AutomaticPokerWorkspace {
   while(this.#minimums.size>512){const stale=[...this.#minimums.keys()].find(k=>!this.#owners.has(k));if(!stale)break;this.#minimums.delete(stale);}
   return this.#minimums.has(identity);
  }
- #geometry(monitor,profile){
+ #geometry(monitor,profile,now,replayCount){
   if(!this.active)return null;
   const minimum={width:0,height:0};
   for(const k of this.#owners.keys()){
@@ -48,18 +66,21 @@ export class AutomaticPokerWorkspace {
    for(const d of ['width','height'])minimum[d]=Math.max(minimum[d],m[d]);
   }
   const displayKey=JSON.stringify([monitor.workArea,monitor.scaleFactor]);
-  if(displayKey!==this.#displayKey){this.#displayKey=displayKey;this.#nativeAspect=null;}
-  const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,profile,this.#nativeAspect]);
+  if(displayKey!==this.#displayKey){this.#displayKey=displayKey;this.#nativeAspect=null;this.#nativeSample=null;}
+  const signature=JSON.stringify([monitor.workArea,monitor.scaleFactor,this.#owners.size,minimum,profile,replayCount,this.#nativeAspect]);
   if(signature!==this.#planKey){
-   const options={scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile,automaticPolicy:true};
+   const options={scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile,replayCount,automaticPolicy:true};
    const calibrated=calculatePokerWorkspace(monitor.workArea,this.#owners.size,{...options,tableAspectRatio:this.#nativeAspect??1.4});
    this.#plan=calibrated.mode==='full'&&this.#nativeAspect!==null?{...calibrated,nativeTableAspectRatio:this.#nativeAspect}:
     this.#nativeAspect===null?calibrated:calculatePokerWorkspace(monitor.workArea,this.#owners.size,options);
    this.#planKey=signature;
+   this.#nativeSample=null;
+   if(this.#nativeAspect===null){this.#calibrationStarted=Number.isFinite(now)?now:null;this.#calibrationStatus={state:'waiting-readback'};}
+   else this.#calibrationStatus={state:this.#plan.nativeTableAspectRatio?'calibrated':'calibrated-ratio-infeasible',ratio:this.#nativeAspect};
   }
   return this.#plan;
  }
- prepare({tables,nativeWindows,adapter,monitor,profile,now=performance.now(),mixedPresence=false}){
+ prepare({tables,nativeWindows,adapter,monitor,profile,now=performance.now(),mixedPresence=false,replayCount=1}){
   const visible=tables.filter(w=>{try{return adapter.visible(w)===true;}catch{return false;}});
   const gg=visible.filter(isGgProcess),matched=new Map(gg.map(w=>[key(w),w]));
   if((!this.active&&visible.length!==gg.length)||(!this.active&&!gg.length)||
@@ -72,7 +93,7 @@ export class AutomaticPokerWorkspace {
    this.reset({preserveMinimums:true});
    const minimum={width:560,height:415};
    for(const w of visible){this.#remember(w,adapter);const m=this.#minimums.get(key(w));if(m)for(const d of ['width','height'])minimum[d]=Math.max(minimum[d],m[d]);}
-   return {plan:calculatePokerWorkspace(monitor.workArea,visible.length,{scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile}),layoutWindows:visible};
+   return {plan:calculatePokerWorkspace(monitor.workArea,visible.length,{scaleFactor:monitor.scaleFactor,tableMinimum:minimum,profile,replayCount}),layoutWindows:visible};
   }
   const native=new Map(nativeWindows.map(w=>[key(w),w])),states=new Map();
   const read=w=>{const k=key(w);if(!states.has(k)){try{states.set(k,adapter.layoutState?.(w));}catch{states.set(k,null);}}return states.get(k);};
@@ -134,11 +155,13 @@ export class AutomaticPokerWorkspace {
    }
    while(map.size>512){const stale=[...map.keys()].find(k=>!this.#owners.has(k)&&!desired.has(k));if(!stale)break;map.delete(stale);}
   }
-  const plan=this.#geometry(monitor,profile);
+  let plan=this.#geometry(monitor,profile,now,replayCount);
   if(!this.active){
    if(!gg.length&&visible.length&&!this.#plan)return {plan:null,layoutWindows:visible};
    return {plan:gg.length?unavailable('Waiting for verified GG table metadata.'):null,layoutWindows:[]};
   }
-  return {plan,layoutWindows:gg.filter(w=>this.#owners.has(key(w))&&positive(w))};
+  const layoutWindows=gg.filter(w=>this.#owners.has(key(w))&&positive(w));
+  if(this.#observeStableNativeBounds({windows:layoutWindows,adapter,monitor,now,blocked}))plan=this.#geometry(monitor,profile,now,replayCount);
+  return {plan,layoutWindows};
  }
 }

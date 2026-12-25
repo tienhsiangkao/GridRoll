@@ -9,7 +9,7 @@ export function classifyPokerUtility(win,info={}) {
   if(!isGgProcess(win))return null;
   let title;try{title=String(win.getTitle?.()??win.title??'').trim();}catch{return null;}
   if(title==='Bankroll Challenge Information')return 'challenge';
-  if(/^HH\s+(?:Rush\s*&\s*Cash|NLH|PLO|Hold.?em)/i.test(title))return 'replay';
+  if(/^HH\s+(?:Rush\s*&\s*Cash|NLH|NL\s+Hold.?em|PLO|Hold.?em)/i.test(title))return 'replay';
   if(!title)return null;
   const close=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<=2;
   if(info.className==='ApolloRuntimeContentWindow'&&
@@ -38,7 +38,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
   const unavailable=()=>({mode:'unavailable',scaleFactor:scale,tableArea:null,tableRects:null,utilities:null,slots:{},
     message:'Equal-size tables and all poker tools cannot fit at their minimum sizes on this display; current positions are preserved.'});
   if(!work||!['x','y','width','height'].every(k=>Number.isFinite(work[k]))||work.width<=0||work.height<=0||
-    !Number.isInteger(count)||count<=0||count>144||![1,2].includes(replayCount)||
+    !Number.isInteger(count)||count<=0||count>144||![0,1,2].includes(replayCount)||
     !['width','height'].every(k=>Number.isFinite(tableMinimum?.[k])&&tableMinimum[k]>0&&Number.isFinite(replayMinimum?.[k])&&replayMinimum[k]>0))return unavailable();
   work=Object.fromEntries(Object.entries(work).filter(([k])=>['x','y','width','height'].includes(k)).map(([k,v])=>[k,Math.round(v)]));
   // The planner uses physical pixels. Keep automatic table gaps and the
@@ -96,7 +96,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
         width:right-Math.min(...rects.map(r=>r.x)),height:bottom-Math.min(...rects.map(r=>r.y))}:{...area};
       candidates.push({mode:'full',scaleFactor:scale,tableArea,tableRects:rects.slice(0,count),grid,dock,utilities,slots,...(utilityRegions?{utilityRegions}:{}),
         score:rects[0].width*rects[0].height,
-        message:`${count} equal-size tables with all poker tools visible (${grid.columns} columns �� ${grid.rows} rows).`});
+        message:`${count} equal-size tables with all poker tools visible (${grid.columns} columns x ${grid.rows} rows).`});
     }
   };
   const centered=(x,y,width,s)=>({x:x+Math.floor((width-s.width)/2),y,...s});
@@ -158,6 +158,7 @@ export function calculatePokerWorkspace(work,count,{scaleFactor=1,tableMinimum={
   // Replay dimensions are conservative unless a caller explicitly supplies a
   // different verified native format. Tool visibility is never an input.
   const orderedSizes=automaticPolicy?{notes:size.notes,replay:size.replay,clock:size.clock,challenge:size.challenge}:{clock:size.clock,challenge:size.challenge,notes:size.notes,replay:size.replay};
+  if(replayCount===0)delete orderedSizes.replay;
   if(replayCount===2)orderedSizes.replay2={...size.replay};
   for(const groups of utilityDockPartitions(orderedSizes,gap)){
     const area={...work,width:work.width-(groups.right.width?groups.right.width+gap:0),

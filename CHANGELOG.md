@@ -4,6 +4,20 @@ All notable changes to GridRoll are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.3] - 2026-12-25 (local preview)
+
+### Fixed
+- Restore the local 1.3.0 delayed seam correction and mixed WPT Global cash
+  table recognition, RNG overlay and proportional placement. Keep GG tables
+  together in mixed automatic grids. Reserve the replay region only when a
+  separate replayer is visible. Keep DPI-aware Notes docking for GG layouts.
+- Measure a stable native grid on two pre-write scans, rather than trusting
+  readback immediately after MoveWindow. This allows delayed client layout
+  corrections to be observed without another recovery write masking them.
+  Defer recovery while a coherent sample is settling and stop calibration
+  after a bounded startup/reflow period. Record the calibration state in the
+  local diagnostic file for real-client verification.
+
 ## [1.3.2] - 2026-12-25 (local preview)
 
 ### Fixed

@@ -39,14 +39,15 @@ test('a settled native clamp calibrates the automatic planner once, retaining to
  const monitor=model.windowManager.getMonitors()[0];monitor.getWorkArea=()=>work;monitor.getBounds=()=>work;
  const session=new AutomaticPokerWorkspace();let plan;
  const manager=new TableLayoutManager({windowManager:model.windowManager,canMove:model.workspaceAdapter.visible,
-  getLayoutWorkArea:()=>plan?.tableArea,getLayoutTargets:(_,windows)=>session.targetsFor(windows),
-  onLayoutApplied:feedback=>session.observePlacement(feedback)});
+  getLayoutWorkArea:()=>plan?.tableArea,getLayoutTargets:(_,windows)=>session.targetsFor(windows)});
  const scan=now=>{const result=session.prepare({tables:model.tables,nativeWindows:model.windowManager.getWindows(),
   adapter:model.workspaceAdapter,monitor:{workArea:work,scaleFactor:scale},profile,now});
   plan=result.plan;manager.maybeArrange(result.layoutWindows,config);};
  scan(0);scan(2100);
  assert.equal(plan.tableRects[0].width,1242);assert.equal(plan.tableRects[0].height,887);
  scan(2400);
+ assert.equal(plan.tableRects[0].height,887,'one readback is not enough');
+ scan(2700);
  assert.equal(plan.tableRects[0].width,1242);assert.equal(plan.tableRects[0].height,900);
  assert.equal(plan.nativeTableAspectRatio,1.38);
  assert.equal(plan.tableRects[2].x,plan.tableRects[0].x+plan.tableRects[0].width);
@@ -55,7 +56,7 @@ test('a settled native clamp calibrates the automatic planner once, retaining to
  for(const t of plan.tableRects)for(const s of Object.values(plan.slots))assert.ok(t.x+t.width<=s.x||s.x+s.width<=t.x||t.y+t.height<=s.y||s.y+s.height<=t.y);
  assert.equal(plan.slots.notes.width,606);assert.equal(plan.slots.notes.height,873);
  const writes=model.moves.length;
- for(let i=0;i<20;i++)scan(2700+i*500);
+ for(let i=0;i<20;i++)scan(3000+i*500);
  assert.equal(model.moves.length,writes,'no repeated resizing on steady scans');
 });
 
@@ -70,4 +71,54 @@ test('calibrated geometry retains minimum sizes and non-overlap across automatic
     assert.ok(r.x+r.width<=s.x||s.x+s.width<=r.x||r.y+r.height<=s.y||s.y+s.height<=r.y);
   }
  }
+});
+
+test('asynchronous native size changes are measured on settled scans, not immediately after MoveWindow',()=>{
+ const work={x:0,y:0,width:3840,height:2088},scale=1.5;
+ const profile={id:'automatic',monitorId:'primary',rows:0,columns:0,gap:0,margin:0};
+ const config={enabled:true,autoArrange:true,arrangeOnStartup:true,lockLayout:false,activeProfileId:profile.id,profiles:[profile]};
+ const model=createSimulationModel();model.setScale(scale);
+ let now=0,dragging=false;
+ const pending=new Map();
+ const adapter={...model.workspaceAdapter,isDragging:()=>dragging};
+ model.tables.forEach((w,i)=>{w.visible=i<4;const set=w.setBounds.bind(w);
+  w.setBounds=r=>{
+   set(r); // Immediate readback returns the requested size.
+   const p=w.physicalBounds(),h=Math.floor(p.height/3)*3,width=Math.min(p.width,Math.floor(h*1.38+1e-7));
+   pending.set(w.id,{due:now+200,rect:{x:p.x+Math.floor((p.width-width)/2),y:Math.floor(p.y/3)*3,width,height:h}});
+  };
+ });
+ const monitor=model.windowManager.getMonitors()[0];monitor.getWorkArea=()=>work;monitor.getBounds=()=>work;
+ const session=new AutomaticPokerWorkspace();let plan;
+ const manager=new TableLayoutManager({windowManager:model.windowManager,canMove:adapter.visible,now:()=>now,isDragging:()=>dragging,deferRecovery:()=>session.calibrationStatus.state==='sampling',
+  getLayoutWorkArea:()=>plan?.tableArea,getLayoutTargets:(_,windows)=>session.targetsFor(windows)});
+ const scan=time=>{now=time;for(const w of model.tables){const p=pending.get(w.id);if(p&&p.due<=now){w.setPhysicalBounds(p.rect);pending.delete(w.id);}}
+  const result=session.prepare({tables:model.tables,nativeWindows:model.windowManager.getWindows(),adapter,
+   monitor:{workArea:work,scaleFactor:scale},profile,now});plan=result.plan;manager.maybeArrange(result.layoutWindows,config);
+ };
+ scan(0);scan(2100);assert.equal(plan.tableRects[0].height,887);
+ // All four adjust only after the write; the first settled observation is insufficient.
+ scan(2400);assert.equal(plan.tableRects[0].height,887);
+ dragging=true;scan(2700);assert.equal(plan.tableRects[0].height,887,'do not calibrate with a mouse button down');
+ dragging=false;scan(3000);assert.equal(plan.tableRects[0].height,887,'require a fresh stable sample after release');
+ scan(3300);assert.equal(plan.nativeTableAspectRatio,1.38);
+ assert.equal(plan.tableRects[0].height,900);
+ scan(3550);assert.deepEqual(session.reservations.map(r=>model.tables.find(w=>w.id===r.id).physicalBounds()),plan.tableRects);
+ const writes=model.moves.length;for(let i=0;i<20;i++)scan(3800+i*500);
+ assert.equal(model.moves.length,writes,'no repeated writes after settling');
+});
+
+test('recovery does not overwrite a late native readback before two stable samples',()=>{
+ const work={x:0,y:0,width:3840,height:2088},scale=1.5,profile={id:'automatic',monitorId:'primary',rows:0,columns:0,gap:0,margin:0};
+ const config={enabled:true,autoArrange:true,arrangeOnStartup:true,activeProfileId:profile.id,profiles:[profile]};
+ const model=createSimulationModel();model.setScale(scale);model.tables.forEach((w,i)=>w.visible=i<4);
+ const monitor=model.windowManager.getMonitors()[0];monitor.getWorkArea=()=>work;monitor.getBounds=()=>work;
+ const session=new AutomaticPokerWorkspace();let plan,now=0;
+ const manager=new TableLayoutManager({windowManager:model.windowManager,canMove:model.workspaceAdapter.visible,now:()=>now,
+  deferRecovery:()=>session.calibrationStatus.state==='sampling',getLayoutWorkArea:()=>plan?.tableArea,getLayoutTargets:(_,windows)=>session.targetsFor(windows)});
+ const scan=t=>{now=t;const result=session.prepare({tables:model.tables,nativeWindows:model.windowManager.getWindows(),adapter:model.workspaceAdapter,monitor:{workArea:work,scaleFactor:scale},profile,now});plan=result.plan;manager.maybeArrange(result.layoutWindows,config);};
+ scan(0);scan(2100);const writes=model.moves.length;
+ for(const [i,w] of model.tables.slice(0,4).entries())w.setPhysicalBounds(observed[i]);
+ scan(3600);assert.equal(session.calibrationStatus.state,'sampling');assert.equal(model.moves.length,writes,'do not retry the incompatible target at the recovery deadline');
+ scan(3900);assert.equal(plan.nativeTableAspectRatio,1.38);assert.equal(session.calibrationStatus.state,'calibrated');
 });
